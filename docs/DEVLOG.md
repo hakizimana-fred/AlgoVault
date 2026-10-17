@@ -1,0 +1,63 @@
+# AlgoVault development log
+
+Last updated: 2026-10-17 · Version 0.1.0
+
+## Status in one paragraph
+All 15 "definition of done" workflows work and were exercised against the real application and real processes (see *Verification*). One required item is **not** done: the **Tauri 2 desktop shell**. This machine has no Rust toolchain and no `webkit2gtk-4.1` development packages, and installing them needs `sudo`, which was not available. The application is therefore delivered as a local service plus UI (React/Vite/Tailwind/Monaco) that opens in an app-mode browser window, with an installable Ubuntu package and desktop entry. Nothing in the architecture depends on the shell: Tauri can wrap the same service (see *Next steps*).
+
+## Architecture (as built)
+| Component | Implementation |
+|---|---|
+| UI | React 19 + TypeScript (strict) + Vite 8 + Tailwind 4 + Monaco 0.57 (bundled locally, TS/JS workers included), hash router, resizable panels |
+| Local service | one Node ≥22.13 process on `127.0.0.1:4873` (`server/`), no external dependencies at runtime except `typescript` |
+| Database | SQLite via built-in `node:sqlite`, WAL, `synchronous=FULL`, versioned migrations (`server/db/migrations.ts`), data in `~/.local/share/algovault` |
+| Execution | `server/exec/`: TypeScript compiled with the TS 6 compiler API (syntax errors block; type errors are shown as diagnostics and do not block), run in a fresh **bubblewrap** sandbox per request |
+| Test harness | `server/exec/harness.cjs`: runs in the sandbox; per-test `vm` timeout; adapters for lists, cyclic lists, random-pointer lists, trees, graphs, node lookup, `isBadVersion`; comparators exact / unordered / unorderedDeep / float / custom checkers; design (class + ops) and codec (serialize/deserialize) problem kinds |
+| Catalog | `catalog/problems.ts` (200 entries) + `catalog/src/*.ts` (definitions with reference solutions) → `catalog/generated/content.json` (tests) |
+
+Why the TypeScript package is pinned to 6.x: TypeScript 7 is the native port and has no stable JS compiler API, which the compile/diagnostics step needs.
+
+## Sandbox: what it does and does not guarantee
+Per Run/Submit: `bwrap --unshare-all` (net, pid, ipc, uts, user), empty root with read-only `/usr`, the Node binary and the harness, tmpfs `/tmp`, cleared environment, `prlimit` (CPU, nofile, nproc, fsize=0, core=0), V8 heap limit, per-test timeout, total wall-clock kill of the whole process group, stdout cap. Compiled code is passed over stdin, so **no temporary files are created** (nothing to clean up).
+A test deliberately escapes the `vm` layer to the host `process` object and shows that the OS layer still blocks it: no `/home`, no `/etc/passwd`, `/usr` read-only (`EROFS`), only a loopback interface, env contains only `PATH`/`PWD`.
+Limits of this claim: it is practice-code isolation, not a multi-tenant hardened sandbox (no seccomp filter, no cgroup memory cap; the memory limit is the V8 heap limit, so native allocations are not capped). Result integrity is not adversarial: your code can forge its own pass lines. If `bwrap` is missing the engine falls back to `node --permission`, which is **degraded** (no network isolation); the UI says so.
+
+## Verification performed (2026-10-17)
+- `pnpm test`: **254 tests** passing in 5 files (engine/sandbox 15, API integration 23, scheduler/streak 7, catalog 204, UI 5). `tsc --noEmit` clean in strict mode.
+- Catalog: `pnpm validate:catalog` → 200 unique IDs, valid URLs, exact topic quotas; every ID the brief required is present; the 5 additional Advanced problems are 41, 218, 329, 410, 140 (the brief's lists contained no duplicates, so nothing else needed replacing).
+- Content: for all 200 problems the reference solution is ACCEPTED by its own generated suite through the real sandbox, the untouched starter is rejected, and the starter type-checks. Where I wrote expected values by hand (`out`), the reference was cross-checked against them; this caught about a dozen mistakes in my own test data (and none in the engine).
+- Real UI in Chrome: opened Two Sum, typed a solution in Monaco, Ctrl+Shift+Enter → ACCEPTED 7/7 with measured per-test times; review scheduled; code restored after reload; all 12 page resources came from `127.0.0.1`.
+- Crash recovery: `kill -9` of the running service, restart → draft, submissions and solved state intact; auto-backup taken on start. Corrupt-database recovery is covered by a test that damages `algovault.db`.
+- Offline (`scripts/offline-check.sh`): the entire stack is run inside a new network namespace that has only loopback (external HTTPS verified unreachable); service starts, UI and all assets are served, sandbox active, Two Sum accepted, `kill -9` + restart recovers, export → wipe → restore round-trips. All passed.
+- Packaging: tarball built (53 MB), installed to a scratch prefix, launcher start/status/stop and a 7/7 submission using the **bundled** Node verified.
+
+## Known limitations (honest list)
+1. **No Tauri shell** (see above). Not runnable as a native window; uses a browser app window.
+2. **Metadata is `unverified` for all 200 entries.** IDs, titles, difficulties and slugs were written from memory and could not be cross-checked offline or by scraping. `scripts/verify-catalog.ts <index.json>` compares against an authorized index you supply. URL slugs for a few unusual titles were set by hand; premium flags (252, 253, 261, 269, 323) are from memory.
+3. **Test suites are mine, not LeetCode's.** Each problem has 3–8 locally authored cases (several include 10⁴–10⁵-size stress cases) generated from my own reference solutions. A wrong reference would produce a wrong expectation. For unordered/custom comparators the hand-written values are not cross-checked (only exact comparators are). "ACCEPTED" means "passes these tests", and the UI says so. The reference solutions live in the repo under `catalog/src/` (they are not shown in the UI); avoid reading them if you want unspoiled practice.
+4. **Problem text**: only short original summaries, hints and examples taken from the local tests. Official statements can be pasted in per problem and are stored locally.
+5. Signature deviations: #278 receives `isBadVersion` as a second argument; #138/#133 starters include the `Node` class; #297 is two functions (`serialize`/`deserialize`) tested by round trip.
+6. Execution time is the sum of in-sandbox `hrtime` per test. It excludes start-up and is not comparable to LeetCode's runtime. **Memory use is not measured**, only limited.
+7. Time-on-problem counts only focused, recently-active time, reported in 15-second chunks; small amounts may be lost on a crash.
+8. Linux only for execution isolation (bubblewrap). The sandbox boundary is isolated in `server/exec/sandbox.ts` so Windows/macOS back-ends can be added; the rest is portable Node. Package scripts are Ubuntu/x86-64 only.
+9. UI: keyboard operable and labelled, but not audited with a screen reader; narrow-screen tabbed layout is implemented but only lightly checked; no `.deb`, only a tarball + per-user installer.
+10. Languages: TypeScript and JavaScript only. `import`/`require` are unavailable in solutions by design.
+11. Monaco ships every bundled language grammar (dist is 15 MB); harmless offline, could be trimmed.
+
+## Phase log
+1. **Foundation** — environment inspected (Node 22.19, pnpm 11, bwrap 0.9, userns OK; no Rust/webkit/sudo; 3 GB free disk). Project, strict TS, Vite, Tailwind, SQLite, service interface.
+2. **Execution engine** — compile, sandbox, harness, adapters, comparators, limits; 15 engine tests incl. escape/containment.
+3. **Workspace** — Monaco, 3 resizable panels, Run/Submit, diagnostics, results, autosave, history, notes.
+4. **Catalog** — 200-problem manifest + validator; 200 verified local suites authored in 15 batches.
+5. **Learning features** — submissions, notes, bookmarks, progress states (independent / hints), spaced-repetition scheduler (1/3/7/14 + ease, configurable), review mode with hidden solution and self-rating, dashboard computed from stored data, streak, weak topics, recommendation.
+6. **Offline hardening** — CSP on served UI, no remote assets, verified in a loopback-only namespace; crash/corruption/restore tests.
+7. **Packaging** — tarball with bundled Node, launcher, installer, desktop entry, docs.
+
+Bugs found and fixed while verifying (selection): TypeScript 7 lacked the JS API (pinned 6); `alwaysStrict:false` rejected as deprecated; Monaco 0.57 moved the TS API and worker paths; my `.grid` CSS class collided with Tailwind's and broke every table (found in a screenshot); a stale server held the port and masked new content.
+
+## Next steps
+1. **Tauri 2 shell**: `sudo apt install libwebkit2gtk-4.1-dev build-essential libssl-dev librsvg2-dev`, install Rust via rustup, `pnpm add -D @tauri-apps/cli`, add `src-tauri` that launches the bundled Node service as a sidecar and loads `http://127.0.0.1:4873` (CSP already allows only self). Needs ~3 GB of free disk; this machine has little.
+2. Verify the catalog against an authorized index; flip entries to `verified`.
+3. Optional: seccomp filter / cgroup memory cap for the sandbox; measure peak memory.
+4. `.deb` packaging, Windows/macOS sandbox back-ends.
+5. Per-problem solution comparison view, tags/custom problem lists, CSV export of stats.

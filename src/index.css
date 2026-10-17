@@ -1,0 +1,51 @@
+@import 'tailwindcss';
+
+:root[data-theme='dark'] {
+  --bg: #0e1015; --panel: #14171e; --panel2: #1a1e27; --line: #262b36; --fg: #d9dce3; --muted: #9098a8;
+  --accent: #7aa9f5; --accent-fg: #0b1220; --ok: #5ec28c; --warn: #e3a95a; --bad: #ef7b86; --sel: #1f2a3f;
+  color-scheme: dark;
+}
+:root[data-theme='light'] {
+  --bg: #f4f5f8; --panel: #ffffff; --panel2: #eef0f4; --line: #d6dae2; --fg: #1b2130; --muted: #566073;
+  --accent: #1f5fcf; --accent-fg: #ffffff; --ok: #17794a; --warn: #8f5500; --bad: #b3261e; --sel: #dfe9fb;
+  color-scheme: light;
+}
+
+@theme inline {
+  --color-bg: var(--bg); --color-panel: var(--panel); --color-panel2: var(--panel2); --color-line: var(--line);
+  --color-fg: var(--fg); --color-muted: var(--muted); --color-accent: var(--accent); --color-accent-fg: var(--accent-fg);
+  --color-ok: var(--ok); --color-warn: var(--warn); --color-bad: var(--bad); --color-sel: var(--sel);
+  --font-sans: system-ui, -apple-system, 'Segoe UI', Ubuntu, 'Noto Sans', Roboto, sans-serif;
+  --font-mono: ui-monospace, 'Ubuntu Mono', 'DejaVu Sans Mono', 'Cascadia Mono', Menlo, Consolas, monospace;
+}
+
+html, body, #root { height: 100%; }
+body { background: var(--bg); color: var(--fg); font-family: var(--font-sans); font-size: 13px; line-height: 1.45; margin: 0; }
+button, input, select, textarea { font: inherit; color: inherit; }
+*:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+::selection { background: var(--sel); }
+* { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+
+.btn { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel2); cursor: pointer; white-space: nowrap; }
+.btn:hover:not(:disabled) { border-color: var(--muted); }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn-primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); font-weight: 600; }
+.btn-primary:hover:not(:disabled) { filter: brightness(1.08); border-color: var(--accent); }
+.input { padding: 3px 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); min-width: 0; }
+.input:focus { border-color: var(--accent); outline: none; }
+textarea.input { width: 100%; resize: vertical; font-family: var(--font-mono); }
+.mono { font-family: var(--font-mono); }
+.tab { padding: 6px 10px; border-bottom: 2px solid transparent; color: var(--muted); cursor: pointer; background: none; border-top: 0; border-left: 0; border-right: 0; }
+.tab[aria-selected='true'] { color: var(--fg); border-bottom-color: var(--accent); }
+.tab:hover { color: var(--fg); }
+.chip { display: inline-block; padding: 0 6px; border: 1px solid var(--line); border-radius: 3px; font-size: 11px; color: var(--muted); }
+.diff-Easy { color: var(--ok); } .diff-Medium { color: var(--warn); } .diff-Hard { color: var(--bad); }
+.kbd { font-family: var(--font-mono); font-size: 11px; padding: 0 4px; border: 1px solid var(--line); border-radius: 3px; color: var(--muted); }
+table.dt { width: 100%; border-collapse: collapse; }
+table.dt th { text-align: left; font-weight: 500; color: var(--muted); padding: 4px 8px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--panel); }
+table.dt td { padding: 3px 8px; border-bottom: 1px solid var(--line); }
+table.dt tbody tr:hover { background: var(--panel2); }
+.splitter { flex: 0 0 5px; cursor: col-resize; background: var(--line); opacity: 0.5; }
+.splitter:hover, .splitter.dragging { background: var(--accent); opacity: 1; }
+pre.code { font-family: var(--font-mono); font-size: 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 4px 8px; margin: 0; white-space: pre-wrap; word-break: break-word; max-height: 160px; overflow: auto; }
+@media (prefers-reduced-motion: no-preference) { .fade { animation: fade 0.12s ease-out; } @keyframes fade { from { opacity: 0; } to { opacity: 1; } } }

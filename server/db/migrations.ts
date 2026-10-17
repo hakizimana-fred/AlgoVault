@@ -1,0 +1,97 @@
+export interface Migration { version: number; sql: string }
+
+// Append-only. Never edit a released migration; add a new one.
+export const MIGRATIONS: Migration[] = [
+  {
+    version: 1,
+    sql: `
+CREATE TABLE problems (
+  id INTEGER PRIMARY KEY,
+  title TEXT NOT NULL,
+  slug TEXT NOT NULL,
+  url TEXT NOT NULL,
+  difficulty TEXT NOT NULL,
+  topic TEXT NOT NULL,
+  patterns TEXT NOT NULL,
+  metadata TEXT NOT NULL,
+  premium INTEGER NOT NULL DEFAULT 0,
+  position INTEGER NOT NULL
+);
+CREATE TABLE problem_state (
+  problem_id INTEGER PRIMARY KEY,
+  bookmarked INTEGER NOT NULL DEFAULT 0,
+  seconds_spent INTEGER NOT NULL DEFAULT 0,
+  first_opened_at TEXT,
+  last_activity_at TEXT
+);
+CREATE TABLE drafts (
+  problem_id INTEGER NOT NULL,
+  language TEXT NOT NULL,
+  mode TEXT NOT NULL DEFAULT 'practice',
+  code TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (problem_id, language, mode)
+);
+CREATE TABLE submissions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  problem_id INTEGER NOT NULL,
+  kind TEXT NOT NULL,                -- 'run' | 'submit'
+  mode TEXT NOT NULL DEFAULT 'practice', -- 'practice' | 'review'
+  language TEXT NOT NULL,
+  code TEXT NOT NULL,
+  status TEXT NOT NULL,
+  passed INTEGER NOT NULL,
+  total INTEGER NOT NULL,
+  measured_ms REAL,
+  wall_ms INTEGER,
+  used_hints INTEGER NOT NULL DEFAULT 0,
+  results_json TEXT,
+  diagnostics_json TEXT,
+  message TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX idx_submissions_problem ON submissions(problem_id, id DESC);
+CREATE INDEX idx_submissions_created ON submissions(created_at);
+CREATE TABLE notes (
+  problem_id INTEGER PRIMARY KEY,
+  initial_approach TEXT NOT NULL DEFAULT '',
+  final_approach TEXT NOT NULL DEFAULT '',
+  insights TEXT NOT NULL DEFAULT '',
+  mistakes TEXT NOT NULL DEFAULT '',
+  time_complexity TEXT NOT NULL DEFAULT '',
+  space_complexity TEXT NOT NULL DEFAULT '',
+  alternatives TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE reviews (
+  problem_id INTEGER PRIMARY KEY,
+  due_date TEXT NOT NULL,            -- local calendar date YYYY-MM-DD
+  step INTEGER NOT NULL DEFAULT 0,
+  ease REAL NOT NULL DEFAULT 2.0,
+  lapses INTEGER NOT NULL DEFAULT 0,
+  interval_days INTEGER NOT NULL DEFAULT 1,
+  last_reviewed_at TEXT
+);
+CREATE TABLE review_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  problem_id INTEGER NOT NULL,
+  reviewed_at TEXT NOT NULL,
+  rating TEXT NOT NULL,
+  interval_days INTEGER NOT NULL,
+  step INTEGER NOT NULL
+);
+CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+`,
+  },
+  {
+    version: 2,
+    sql: `
+CREATE TABLE statements (
+  problem_id INTEGER PRIMARY KEY,
+  body TEXT NOT NULL,
+  source TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL
+);
+`,
+  },
+];

@@ -1,0 +1,234 @@
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { extname, join, normalize } from 'node:path';
+import type { DatabaseSync } from 'node:sqlite';
+import type { Language, RunResult, TestCase } from '../shared/types.ts';
+import { CATALOG } from '../catalog/problems.ts';
+import { autoBackupIfDue, exportAll, exportSolutionsMarkdown, restoreAll } from './core/backup.ts';
+import { getContent, loadContent } from './core/catalog.ts';
+import { buildDashboard } from './core/dashboard.ts';
+import * as pg from './core/progress.ts';
+import { HttpError } from './core/progress.ts';
+import { localDate, type Rating } from './core/scheduler.ts';
+import { getSettings, saveSettings, schedulerConfig, type Settings } from './core/settings.ts';
+import { backupDir, createBackup, dataDir, listBackups, pruneBackups } from './db/db.ts';
+import { runTests } from './exec/run.ts';
+import ts from 'typescript';
+import { detectIsolation, isolationLabel } from './exec/sandbox.ts';
+
+export interface AppOptions { db: DatabaseSync; dbPath: string; port: number; uiDir?: string; devOrigins?: string[]; startupNotice?: string }
+
+const MIME: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json',
+  '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf', '.png': 'image/png', '.ico': 'image/x-icon', '.map': 'application/json',
+};
+
+function send(res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}): void {
+  const isStr = typeof body === 'string';
+  res.writeHead(status, { 'Content-Type': isStr ? 'text/plain; charset=utf-8' : 'application/json', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...headers });
+  res.end(isStr ? body : JSON.stringify(body));
+}
+
+async function readBody(req: IncomingMessage, limit: number): Promise<unknown> {
+  const chunks: Buffer[] = []; let size = 0;
+  for await (const c of req) {
+    size += (c as Buffer).length;
+    if (size > limit) throw new HttpError(413, 'Request body too large');
+    chunks.push(c as Buffer);
+  }
+  if (!size) return {};
+  try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw new HttpError(400, 'Invalid JSON body'); }
+}
+
+/** Simple FIFO limiter so a burst of runs can't start many sandboxes at once. */
+class Limiter {
+  private active = 0; private queue: (() => void)[] = [];
+  private max: number;
+  constructor(max: number) { this.max = max; }
+  async run<T>(fn: () => Promise<T>): Promise<T> {
+    if (this.active >= this.max) await new Promise<void>((r) => this.queue.push(r));
+    this.active++;
+    try { return await fn(); } finally { this.active--; this.queue.shift()?.(); }
+  }
+}
+
+function stripTypes(starter: string): string {
+  return ts.transpileModule(starter, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None, removeComments: false } }).outputText;
+}
+
+const LANGS: Language[] = ['typescript', 'javascript'];
+const asLang = (v: unknown): Language => { if (!LANGS.includes(v as Language)) throw new HttpError(400, 'language must be typescript or javascript'); return v as Language; };
+const asInt = (v: string | undefined): number => { const n = Number(v); if (!Number.isInteger(n)) throw new HttpError(400, 'Bad id'); return n; };
+
+export function createApp(opts: AppOptions): Server {
+  const { db } = opts;
+  const limiter = new Limiter(2);
+  const allowedHosts = new Set([`127.0.0.1:${opts.port}`, `localhost:${opts.port}`, ...(opts.devOrigins ?? []).map((o) => new URL(o).host)]);
+  const allowedOrigins = new Set([`http://127.0.0.1:${opts.port}`, `http://localhost:${opts.port}`, ...(opts.devOrigins ?? [])]);
+
+  const problemOr404 = (id: number) => { const p = pg.getProblemRow(db, id); if (!p) throw new HttpError(404, `Unknown problem ${id}`); return p; };
+
+  async function execute(id: number, body: Record<string, unknown>, kind: 'run' | 'submit'): Promise<{ result: RunResult; submissionId: number; review?: unknown }> {
+    problemOr404(id);
+    const content = getContent(id);
+    if (!content) throw new HttpError(409, 'This problem has no local test suite yet.');
+    const language = asLang(body.language);
+    const code = String(body.code ?? '');
+    if (code.length > 200_000) throw new HttpError(413, 'Source code too large');
+    const mode = body.mode === 'review' ? 'review' : 'practice';
+    const settings = getSettings(db);
+    pg.saveDraft(db, id, language, mode, code); // 1. save the current code first
+
+    let tests: TestCase[] = content.tests;
+    if (kind === 'run') {
+      if (Array.isArray(body.custom)) {
+        tests = (body.custom as { input: unknown }[]).slice(0, 20).map((c, i) => ({ name: `Custom ${i + 1}`, input: c.input, expected: null, noExpected: true }));
+      } else if (Array.isArray(body.indices)) {
+        const idx = (body.indices as number[]).filter((i) => Number.isInteger(i) && content.tests[i]);
+        tests = idx.map((i) => content.tests[i]!);
+        if (!tests.length) throw new HttpError(400, 'No valid test indices');
+      }
+    }
+    const result = await limiter.run(() => runTests({ language, code, spec: content.spec, tests, limits: settings.limits, typeCheck: settings.typeCheck }));
+    // Keep original suite indices when a subset was run.
+    if (kind === 'run' && Array.isArray(body.indices) && !Array.isArray(body.custom)) {
+      const idx = (body.indices as number[]).filter((i) => Number.isInteger(i) && content.tests[i]);
+      result.results.forEach((r, k) => { r.index = idx[k]!; });
+    }
+    const usedHints = body.usedHints === true;
+    const submissionId = pg.recordSubmission(db, { problemId: id, kind, mode, language, code, usedHints, result });
+    let review: unknown;
+    if (kind === 'submit' && result.status === 'ACCEPTED' && mode === 'practice') {
+      pg.ensureReviewScheduled(db, id, schedulerConfig(settings));
+      review = pg.getReview(db, id);
+    }
+    return { result, submissionId, review };
+  }
+
+  async function route(req: IncomingMessage, res: ServerResponse, url: URL): Promise<void> {
+    const m = req.method ?? 'GET';
+    const path = url.pathname;
+    let g: RegExpExecArray | null;
+
+    if (path === '/api/status' && m === 'GET') {
+      return send(res, 200, {
+        app: 'AlgoVault', version: '0.1.0', dataDir: dataDir(), dbPath: opts.dbPath, backupDir: backupDir(), isolation: isolationLabel(detectIsolation()),
+        isolated: detectIsolation() === 'bwrap', node: process.version, notice: opts.startupNotice ?? null, problemsWithTests: Object.keys(loadContent()).length, today: localDate(),
+      });
+    }
+    if (path === '/api/problems' && m === 'GET') {
+      return send(res, 200, pg.listProblems(db).map((p) => ({ ...p, hasTests: !!getContent(p.id) })));
+    }
+    if ((g = /^\/api\/problems\/(\d+)$/.exec(path)) && m === 'GET') {
+      const id = asInt(g[1]); const row = problemOr404(id); const content = getContent(id);
+      pg.touchProblem(db, id);
+      const drafts = pg.getDrafts(db, id);
+      return send(res, 200, {
+        problem: row,
+        statement: (db.prepare('SELECT body, source, updated_at FROM statements WHERE problem_id = ?').get(id) as Record<string, string> | undefined) ?? null,
+        content: content ? { summary: content.summary, starterJs: stripTypes(content.starter), hints: content.hints, constraints: content.constraints, spec: content.spec, starter: content.starter, tests: content.tests.map((t, i) => ({ index: i, name: t.name, input: t.input, expected: t.expected })) } : null,
+        drafts, notes: pg.getNotes(db, id), review: pg.getReview(db, id) ?? null,
+      });
+    }
+    if ((g = /^\/api\/problems\/(\d+)\/draft$/.exec(path)) && m === 'PUT') {
+      const id = asInt(g[1]); problemOr404(id); const b = (await readBody(req, 400_000)) as Record<string, unknown>;
+      if (String(b.code ?? '').length > 200_000) throw new HttpError(413, 'Source code too large');
+      pg.saveDraft(db, id, asLang(b.language), b.mode === 'review' ? 'review' : 'practice', String(b.code ?? ''));
+      return send(res, 200, { ok: true, savedAt: new Date().toISOString() });
+    }
+    if ((g = /^\/api\/problems\/(\d+)\/(run|submit)$/.exec(path)) && m === 'POST') {
+      const id = asInt(g[1]); const b = (await readBody(req, 400_000)) as Record<string, unknown>;
+      return send(res, 200, await execute(id, b, g[2] as 'run' | 'submit'));
+    }
+    if ((g = /^\/api\/problems\/(\d+)\/submissions$/.exec(path)) && m === 'GET') {
+      const id = asInt(g[1]); problemOr404(id);
+      return send(res, 200, pg.listSubmissions(db, id, { mode: url.searchParams.get('mode') ?? undefined, limit: 100 }));
+    }
+    if ((g = /^\/api\/submissions\/(\d+)$/.exec(path)) && m === 'GET') {
+      const s = pg.getSubmission(db, asInt(g[1])); if (!s) throw new HttpError(404, 'No such submission');
+      return send(res, 200, s);
+    }
+    if ((g = /^\/api\/problems\/(\d+)\/notes$/.exec(path)) && m === 'PUT') {
+      const id = asInt(g[1]); problemOr404(id); pg.saveNotes(db, id, (await readBody(req, 400_000)) as Partial<pg.Notes>);
+      return send(res, 200, pg.getNotes(db, id));
+    }
+    if ((g = /^\/api\/problems\/(\d+)\/statement$/.exec(path)) && m === 'PUT') {
+      const id = asInt(g[1]); problemOr404(id); const b = (await readBody(req, 400_000)) as { body?: string; source?: string };
+      const body = String(b.body ?? '');
+      if (!body.trim()) db.prepare('DELETE FROM statements WHERE problem_id = ?').run(id);
+      else db.prepare(`INSERT INTO statements(problem_id, body, source, updated_at) VALUES(?,?,?,?) ON CONFLICT(problem_id) DO UPDATE SET body=excluded.body, source=excluded.source, updated_at=excluded.updated_at`).run(id, body, String(b.source ?? ''), new Date().toISOString());
+      return send(res, 200, { ok: true });
+    }
+    if ((g = /^\/api\/problems\/(\d+)\/bookmark$/.exec(path)) && m === 'PUT') {
+      const id = asInt(g[1]); problemOr404(id); const b = (await readBody(req, 1000)) as { value?: boolean };
+      pg.setBookmark(db, id, b.value === true); return send(res, 200, { bookmarked: b.value === true });
+    }
+    if ((g = /^\/api\/problems\/(\d+)\/time$/.exec(path)) && m === 'POST') {
+      const id = asInt(g[1]); problemOr404(id); const b = (await readBody(req, 1000)) as { seconds?: number };
+      pg.addTime(db, id, Number(b.seconds) || 0); return send(res, 200, { ok: true });
+    }
+    if ((g = /^\/api\/problems\/(\d+)\/review$/.exec(path)) && m === 'POST') {
+      const id = asInt(g[1]); problemOr404(id); const b = (await readBody(req, 1000)) as { rating?: Rating };
+      if (!['again', 'hard', 'good', 'easy'].includes(String(b.rating))) throw new HttpError(400, 'rating must be again|hard|good|easy');
+      return send(res, 200, pg.rateReview(db, id, b.rating as Rating, schedulerConfig(getSettings(db))));
+    }
+    if (path === '/api/reviews/due' && m === 'GET') {
+      const due = pg.dueReviews(db);
+      return send(res, 200, due.map((r) => ({ ...r, title: CATALOG.find((p) => p.id === r.problemId)?.title, hasTests: !!getContent(r.problemId) })));
+    }
+    if (path === '/api/dashboard' && m === 'GET') return send(res, 200, buildDashboard(db));
+    if (path === '/api/settings' && m === 'GET') return send(res, 200, getSettings(db));
+    if (path === '/api/settings' && m === 'PUT') return send(res, 200, saveSettings(db, (await readBody(req, 20_000)) as Partial<Settings>));
+
+    if (path === '/api/backups' && m === 'GET') return send(res, 200, listBackups().map(({ path: _p, ...b }) => b));
+    if (path === '/api/backups' && m === 'POST') {
+      const p = createBackup(db, 'manual'); pruneBackups(getSettings(db).backupKeep);
+      return send(res, 200, { path: p });
+    }
+    if (path === '/api/export' && m === 'GET') {
+      return send(res, 200, JSON.stringify(exportAll(db)), { 'Content-Type': 'application/json', 'Content-Disposition': `attachment; filename="algovault-export-${localDate()}.json"` });
+    }
+    if (path === '/api/export/solutions' && m === 'GET') {
+      return send(res, 200, exportSolutionsMarkdown(db), { 'Content-Type': 'text/markdown; charset=utf-8', 'Content-Disposition': `attachment; filename="algovault-solutions-${localDate()}.md"` });
+    }
+    if (path === '/api/restore' && m === 'POST') {
+      return send(res, 200, restoreAll(db, await readBody(req, 300_000_000)));
+    }
+    throw new HttpError(404, 'Not found');
+  }
+
+  function serveStatic(res: ServerResponse, pathname: string): void {
+    const root = opts.uiDir!;
+    let file = normalize(join(root, pathname === '/' ? 'index.html' : pathname));
+    if (!file.startsWith(root)) return send(res, 403, 'Forbidden');
+    if (!existsSync(file) || !statSync(file).isFile()) file = join(root, 'index.html'); // SPA fallback
+    const ext = extname(file);
+    res.writeHead(200, { 'Content-Type': MIME[ext] ?? 'application/octet-stream', 'Cache-Control': ext === '.html' ? 'no-store' : 'public, max-age=3600', 'X-Content-Type-Options': 'nosniff',
+      // Everything is served from this origin; no remote resources are permitted.
+      'Content-Security-Policy': "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'" });
+    res.end(readFileSync(file));
+  }
+
+  const server = createServer((req, res) => {
+    // DNS-rebinding / cross-site protection: only our own origin may talk to this service.
+    const host = req.headers.host ?? '';
+    const origin = req.headers.origin;
+    if (!allowedHosts.has(host)) return send(res, 403, { error: 'Forbidden host' });
+    if (origin && !allowedOrigins.has(origin)) return send(res, 403, { error: 'Forbidden origin' });
+    const url = new URL(req.url ?? '/', `http://${host}`);
+    if (!url.pathname.startsWith('/api/')) {
+      if (opts.uiDir && req.method === 'GET') return serveStatic(res, decodeURIComponent(url.pathname));
+      return send(res, 404, { error: 'Not found' });
+    }
+    if (req.method !== 'GET' && req.headers['x-algovault'] !== '1') return send(res, 403, { error: 'Missing X-AlgoVault header' });
+    route(req, res, url).catch((e: unknown) => {
+      if (e instanceof HttpError) return send(res, e.status, { error: e.message });
+      console.error(e);
+      send(res, 500, { error: `Internal error: ${(e as Error).message}` });
+    });
+  });
+  server.requestTimeout = 120_000;
+  return server;
+}
+
+export { autoBackupIfDue };
