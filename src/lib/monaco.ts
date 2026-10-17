@@ -8,6 +8,7 @@ import TsWorker from 'monaco-editor/language/typescript/ts.worker.js?worker';
 };
 
 const HELPERS = `
+declare const console: { log(...data: any[]): void; info(...data: any[]): void; debug(...data: any[]): void; warn(...data: any[]): void; error(...data: any[]): void; table(data: any): void; dir(data: any): void };
 declare class ListNode { val: number; next: ListNode | null; constructor(val?: number, next?: ListNode | null); }
 declare class TreeNode { val: number; left: TreeNode | null; right: TreeNode | null; constructor(val?: number, left?: TreeNode | null, right?: TreeNode | null); }
 `;

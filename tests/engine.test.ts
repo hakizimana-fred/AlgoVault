@@ -90,6 +90,15 @@ describe('execution engine', () => {
   });
 });
 
+describe('console capture', () => {
+  it('tags warn/error, formats objects, and keeps output per test', async () => {
+    const r = await run('function twoSum(a: number[], t: number) { console.log("n", a.length, { t }); console.warn("careful"); console.error("bad"); return [0, 1]; }');
+    expect(r.results[0]?.stdout).toBe('n 4 {"t":9}\nwarn: careful\nerror: bad\n');
+    expect(r.results[1]?.stdout).toContain('n 3');
+    expect(r.diagnostics.filter((d) => /console/.test(d.message))).toEqual([]); // console must type-check without DOM lib
+  });
+});
+
 describe('sandbox containment (assumes the vm layer is escapable)', () => {
   const escape = (body: string) => `function twoSum(a: number[], t: number) {
     const proc = (console.log as any).constructor('return process')();

@@ -54,6 +54,9 @@ Security note: this is real OS-level isolation, but it is not a hardened multi-t
 - **Manual restore from a snapshot**: stop the service, copy a file from `backups/` over `algovault.db` (delete `algovault.db-wal` and `-shm`), start again.
 - **Corruption**: on start-up `PRAGMA integrity_check` runs. If it fails, the damaged file is kept as `algovault.db.corrupt-<time>`, the newest valid backup is restored, and a notice banner appears in the UI.
 
+## Console
+Everything your code writes with `console.log/info/warn/error/table/dir` appears in the **Console** dock under the editor after each Run/Submit, grouped by test case (warnings in amber, errors in red). Toggle with `Ctrl+\``, drag the divider to resize, **Clear** to empty it. Output is capped per test (Settings → Output limit) and runs in the sandbox, so it never touches the UI process.
+
 ## Importing problem statements
 The catalog ships short, independently written summaries and locally written test cases, not LeetCode's statements. On a problem's page use *Import statement* to paste text you are entitled to keep; it is stored locally only.
 

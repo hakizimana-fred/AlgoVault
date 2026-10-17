@@ -1,6 +1,6 @@
 # AlgoVault
 
-Offline-first coding practice for 200 curated LeetCode problems. Write TypeScript/JavaScript in Monaco, run it against locally authored tests in an OS-level sandbox, track progress, take notes, and review with spaced repetition. No remote backend, no accounts, no CDN.
+Offline-first coding practice for 200 curated LeetCode problems. Write TypeScript/JavaScript in Monaco, run it against locally authored tests in an OS-level sandbox, use a built-in **console** for `console.log` debugging, track progress, take notes, and review with spaced repetition. No remote backend, no accounts, no CDN.
 
 ## Screenshots
 

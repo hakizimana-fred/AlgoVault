@@ -5,6 +5,7 @@ import { go, problemLink } from '../lib/useRoute.ts';
 import { CodeEditor } from '../components/CodeEditor.tsx';
 import { Panels } from '../components/Splitter.tsx';
 import { ResultsPanel } from '../components/ResultsPanel.tsx';
+import { ConsoleDock } from '../components/ConsoleDock.tsx';
 import { DescriptionPanel, HintsPanel, HistoryPanel, NotesPanel, TestsPanel } from '../components/Panels.tsx';
 
 function useNarrow(): boolean {
@@ -49,6 +50,8 @@ export function Workspace({ id, mode, settings }: { id: number; mode: 'practice'
   const [save, setSave] = useState<{ state: 'saved' | 'dirty' | 'error'; at?: string }>({ state: 'saved' });
   const [review, setReview] = useState<ReviewRow | null>(null);
   const [rated, setRated] = useState<string | null>(null);
+  const [consoleOpen, setConsoleOpen] = useState(() => localStorage.getItem('av.console.open') !== '0');
+  const [consoleCleared, setConsoleCleared] = useState(false);
   const [prevSolution, setPrevSolution] = useState<string | null>(null);
   const narrow = useNarrow();
   const timer = useRef(0);
@@ -111,6 +114,7 @@ export function Workspace({ id, mode, settings }: { id: number; mode: 'practice'
   const execute = async (kind: 'run' | 'submit', extra: { indices?: number[]; custom?: { input: unknown }[] } = {}) => {
     if (!d?.content || running) return;
     window.clearTimeout(timer.current);
+    setConsoleCleared(false);
     setRunning(kind); setRightTab('results'); setMobileTab('results'); setRated(null);
     try {
       const { code: c, language: l } = latest.current;
@@ -152,6 +156,7 @@ export function Workspace({ id, mode, settings }: { id: number; mode: 'practice'
   useEffect(() => {
     const f = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); void (e.shiftKey ? exec.current('submit') : exec.current('run')); }
+      if ((e.ctrlKey || e.metaKey) && e.key === '`') { e.preventDefault(); setConsoleOpen((o) => { localStorage.setItem('av.console.open', o ? '0' : '1'); return !o; }); }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); void flush(); }
     };
     window.addEventListener('keydown', f); return () => window.removeEventListener('keydown', f);
@@ -190,11 +195,12 @@ export function Workspace({ id, mode, settings }: { id: number; mode: 'practice'
         <button className="btn" onClick={() => void execute('run')} disabled={!hasTests || !!running} title="Run all local tests (Ctrl+Enter)">▶ Run</button>
         <button className="btn btn-primary" onClick={() => void execute('submit')} disabled={!hasTests || !!running} title="Submit and record (Ctrl+Shift+Enter)">Submit</button>
       </div>
-      <div className="min-h-0 flex-1">
+      <div className="min-h-[120px] flex-1">
         <CodeEditor modelKey={`p${id}-${mode}`} language={language} value={code} settings={settings} markers={markers} onChange={onChange} onRun={() => void exec.current('run')} onSubmit={() => void exec.current('submit')} onSave={() => void flush()} />
       </div>
+      <ConsoleDock result={consoleCleared ? null : result} running={running} open={consoleOpen} onToggle={() => setConsoleOpen((o) => { localStorage.setItem('av.console.open', o ? '0' : '1'); return !o; })} onClear={() => setConsoleCleared(true)} />
       <div className="flex gap-3 border-t border-line px-2 py-0.5 text-[11px] text-muted">
-        <span><span className="kbd">Ctrl+Enter</span> run</span><span><span className="kbd">Ctrl+Shift+Enter</span> submit</span><span><span className="kbd">Ctrl+S</span> save</span>
+        <span><span className="kbd">Ctrl+Enter</span> run</span><span><span className="kbd">Ctrl+Shift+Enter</span> submit</span><span><span className="kbd">Ctrl+S</span> save</span><span><span className="kbd">Ctrl+`</span> console</span>
       </div>
     </div>
   );

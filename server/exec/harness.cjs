@@ -155,9 +155,9 @@ try { Object.assign(checkers, require('./checkers.cjs')); } catch (e) { if (e.co
 // ---------- sandbox context ----------
 const outBuf = { s: '', over: false };
 const OUT_CAP = (limits.outputKb || 64) * 1024;
-function capture(...args) {
+function capture(level, ...args) {
   if (outBuf.over) return;
-  const line = args.map((a) => { if (typeof a === 'string') return a; try { return JSON.stringify(toSafe(a)); } catch { return String(a); } }).join(' ');
+  const line = (level ? level + ': ' : '') + args.map((a) => { if (typeof a === 'string') return a; try { return JSON.stringify(toSafe(a)); } catch { return String(a); } }).join(' ');
   outBuf.s += line + '\n';
   if (outBuf.s.length > OUT_CAP) { outBuf.s = outBuf.s.slice(0, OUT_CAP) + '\n[output truncated]'; outBuf.over = true; }
 }
@@ -181,7 +181,7 @@ globalThis.__runDesign = function (Cls, ops, args) {
 };
 `;
 const context = vm.createContext({
-  console: { log: capture, info: capture, debug: capture, warn: capture, error: capture },
+  console: { log: (...a) => capture('', ...a), info: (...a) => capture('', ...a), debug: (...a) => capture('', ...a), warn: (...a) => capture('warn', ...a), error: (...a) => capture('error', ...a), table: (...a) => capture('', ...a), dir: (...a) => capture('', ...a) },
   require: () => { throw new Error('require()/import is not available in AlgoVault; write self-contained code.'); },
 });
 vm.runInContext(prelude, context);
