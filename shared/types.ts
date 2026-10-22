@@ -179,3 +179,29 @@ export interface RunResult {
 }
 
 export type Language = 'typescript' | 'javascript';
+
+// ---------- Wrong Answer Detective ----------
+export type Confidence = 'certain' | 'likely' | 'possible';
+export type FindingKind = 'infrastructure' | 'syntax' | 'runtime' | 'wrong-answer' | 'performance' | 'static';
+
+/** One diagnosis. Revealed progressively in the UI: symptom -> hint (a question) -> detail. */
+export interface Finding {
+  /** stable rule id, e.g. 'off-by-one-result' */
+  rule: string;
+  kind: FindingKind;
+  /** concept the mistake belongs to; feeds the weakness analyzer */
+  category: string;
+  confidence: Confidence;
+  /** what was observed (facts only) */
+  symptom: string;
+  /** the concrete data this finding is based on */
+  evidence: string[];
+  /** a guiding question, not an answer */
+  hint: string;
+  /** fuller explanation and next debugging step */
+  detail: string;
+  /** test indices the finding is based on */
+  tests?: number[];
+  /** 1-based source line, when the finding points at code */
+  line?: number;
+}

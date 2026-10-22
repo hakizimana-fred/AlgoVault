@@ -180,7 +180,75 @@ globalThis.__runDesign = function (Cls, ops, args) {
   return out;
 };
 `;
+
+// ---------- execution tracing (only active when the job is a trace job) ----------
+const TRACE = { on: false, events: [], frames: [], bytes: 0, truncated: false, MAX_EVENTS: 3000, MAX_BYTES: 3_000_000 };
+const tagOf = (v) => Object.prototype.toString.call(v).slice(8, -1); // works across vm realms
+function snap(v, b, seen) {
+  if (v === undefined) return { $: 'undefined' };
+  if (v === null || typeof v === 'boolean') return v;
+  if (typeof v === 'number') return Number.isFinite(v) ? v : { $: String(v) };
+  if (typeof v === 'string') return v.length > 200 ? v.slice(0, 200) + '…' : v;
+  if (typeof v === 'bigint') return { $: 'bigint', v: v.toString() };
+  if (typeof v === 'function') return { $: 'fn', name: v.name || '' };
+  if (typeof v === 'symbol') return { $: 'symbol' };
+  if (seen.has(v)) return { $: 'ref' };
+  if (b.n <= 0) return { $: '…' };
+  b.n--; seen.add(v);
+  let out;
+  const tag = tagOf(v);
+  if (Array.isArray(v)) {
+    const lim = Math.min(v.length, 300);
+    out = []; for (let i = 0; i < lim; i++) out.push(snap(v[i], b, seen));
+    if (v.length > lim) out.push({ $: 'more', n: v.length - lim });
+  } else if (tag === 'Map') {
+    const entries = []; let i = 0;
+    for (const [k, x] of v) { if (i++ >= 200) { entries.push([{ $: 'more' }, { $: 'more', n: v.size - 200 }]); break; } entries.push([snap(k, b, seen), snap(x, b, seen)]); }
+    out = { $: 'Map', entries };
+  } else if (tag === 'Set') {
+    const items = []; let i = 0;
+    for (const x of v) { if (i++ >= 200) { items.push({ $: 'more', n: v.size - 200 }); break; } items.push(snap(x, b, seen)); }
+    out = { $: 'Set', items };
+  } else if (ArrayBuffer.isView(v)) {
+    out = Array.prototype.slice.call(v, 0, 300).map((x) => x);
+  } else {
+    const fields = {}; let n = 0;
+    for (const k of Object.keys(v)) { if (n++ >= 40) break; fields[k] = snap(v[k], b, seen); }
+    const ctor = v.constructor && v.constructor.name;
+    out = { $: 'obj', cls: ctor && ctor !== 'Object' ? ctor : undefined, f: fields };
+  }
+  seen.delete(v);
+  return out;
+}
+function snapScope(scope) {
+  const vars = {}; const b = { n: 1500 };
+  for (const [name, thunk] of scope) {
+    if (Object.prototype.hasOwnProperty.call(vars, name)) continue;
+    try { vars[name] = snap(thunk(), b, new Set()); } catch { /* temporal dead zone / not yet declared: leave out */ }
+  }
+  return vars;
+}
+function pushEvent(ev) {
+  if (TRACE.truncated) return;
+  const len = JSON.stringify(ev).length;
+  if (TRACE.events.length >= TRACE.MAX_EVENTS || TRACE.bytes + len > TRACE.MAX_BYTES) { TRACE.truncated = true; return; }
+  TRACE.bytes += len; TRACE.events.push(ev);
+}
+const traceApi = job.trace ? {
+  __t: (line, scope) => { if (TRACE.on) pushEvent({ k: 'step', line, depth: TRACE.frames.length, vars: snapScope(scope) }); },
+  __enter: (name, line, scope) => { if (!TRACE.on) return; TRACE.frames.push({ name, line, returned: false }); pushEvent({ k: 'call', name, line, depth: TRACE.frames.length, vars: snapScope(scope) }); },
+  __ret: (value, line, scope) => {
+    if (TRACE.on) { const fr = TRACE.frames[TRACE.frames.length - 1]; if (fr) fr.returned = true; pushEvent({ k: 'ret', line, depth: TRACE.frames.length, value: snap(value, { n: 500 }, new Set()), vars: snapScope(scope) }); }
+    return value;
+  },
+  __exit: () => {
+    if (!TRACE.on) return;
+    const fr = TRACE.frames.pop();
+    if (fr && !fr.returned) pushEvent({ k: 'ret', line: fr.line, depth: TRACE.frames.length + 1, implicit: true, value: { $: 'undefined' }, vars: {} });
+  },
+} : {};
 const context = vm.createContext({
+  ...traceApi,
   console: { log: (...a) => capture('', ...a), info: (...a) => capture('', ...a), debug: (...a) => capture('', ...a), warn: (...a) => capture('warn', ...a), error: (...a) => capture('error', ...a), table: (...a) => capture('', ...a), dir: (...a) => capture('', ...a) },
   require: () => { throw new Error('require()/import is not available in AlgoVault; write self-contained code.'); },
 });
@@ -338,11 +406,14 @@ for (let i = 0; i < tests.length; i++) {
 
   const start = process.hrtime.bigint();
   let actualRaw, threw = null, timedOut = false;
+  if (job.trace) { TRACE.events = []; TRACE.frames = []; TRACE.bytes = 0; TRACE.truncated = false; TRACE.on = true; }
   try {
     actualRaw = (spec.kind === 'design' ? callDesign : spec.kind === 'codec' ? callCodec : callFn).runInContext(context, { timeout: limits.perTestMs });
   } catch (e) {
     if (e && e.code === 'ERR_SCRIPT_EXECUTION_TIMEOUT') timedOut = true; else threw = e;
   }
+  TRACE.on = false;
+  if (job.trace) { rec.trace = TRACE.events; rec.traceTruncated = TRACE.truncated; }
   rec.durationMs = Number(process.hrtime.bigint() - start) / 1e6;
   rec.stdout = outBuf.s || undefined;
 
