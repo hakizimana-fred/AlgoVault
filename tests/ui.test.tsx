@@ -68,6 +68,22 @@ describe('Dashboard', () => {
     await waitFor(() => screen.getByText('Dashboard'));
     expect(screen.getByText(/No submissions yet/)).toBeTruthy();
     expect(screen.getByText('Two Sum')).toBeTruthy();
-    expect(screen.getByText(/Needs at least 3 submissions/)).toBeTruthy();
+    expect(screen.getByText(/skills you have not tried are never called weak/)).toBeTruthy();
+  });
+  it('shows the recommendation with its reason, demonstrated vs not-enough-evidence weaknesses, and skill states from the API', async () => {
+    const dash = { total: 200, withTests: 200, attempted: 0, solvedIndependent: 0, solvedHints: 0, solvedUnique: 0, reviewsDue: 0, streak: { current: 0, longest: 0, activeToday: false }, recent: [], topics: [], weakTopics: [], next: null, totalSeconds: 0 };
+    const learning = {
+      skills: [{ skill: 'recursion', state: 'Developing', confidence: 'moderate', weight: 3, rate: 0.6, evidenceCount: 3, because: ['3 piece(s) of evidence'], next: 'Solve a few more problems without hints to reach Proficient.' }],
+      stage: { n: 3, name: 'Algorithmic patterns', missing: ['recursion'] }, strengths: [], diagnosticTaken: true, evidenceCount: 3,
+      recommendations: [{ kind: 'remediation', title: 'Open Binary Search', reason: 'Struggling with binary search boundaries. Do an easier problem first.', evidence: ['3 of 3 recent problems unsolved'], href: '#/problem/704' }],
+      weaknesses: [{ id: 'a', kind: 'demonstrated', title: 'Struggling with binary search boundaries', evidence: ['3 of 3 recent problems unsolved'], advice: 'Do an easier one.' }, { id: 'b', kind: 'watch', title: 'Early signs on recursion', evidence: ['1 recent problem'], advice: 'Not enough evidence yet to call this a weakness.' }],
+    };
+    mockFetch({ '/api/dashboard': dash, '/api/learning': learning });
+    render(<Dashboard />);
+    await waitFor(() => screen.getByText('Open Binary Search'));
+    expect(screen.getByText(/Struggling with binary search boundaries\. Do an easier/)).toBeTruthy();
+    expect(screen.getByText('demonstrated')).toBeTruthy();
+    expect(screen.getByText('not enough evidence yet')).toBeTruthy();
+    expect(screen.getByText('Developing')).toBeTruthy();
   });
 });

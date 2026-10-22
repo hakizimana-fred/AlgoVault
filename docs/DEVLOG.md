@@ -85,7 +85,7 @@ Limits: timings are machine-dependent; Complexity exercises are multiple-choice 
 - Recommendation engine: diagnostic (new learner) > due review > unfinished > remediation for a demonstrated weakness (e.g. repeated binary-search boundary failures -> Binary Search #704 before harder ones) > next problem for the lowest skill in the current stage, difficulty matched to the skill state. Each has a reason and evidence.
 - Diagnostic: 17 authored questions in 4 stages (code questions verified by executing them in tests), "I don't know" option, result with start stage and per-question explanations; stored in `diagnostic_attempts` (migration v5, in export).
 - UI: Diagnostic page; Dashboard now shows the recommendation with reasons, "Needs practice", Skills table (state/confidence/why/next) and strengths. The old accept-rate "Weak topics" table was replaced.
-- Tests: model 24, diagnostic 3, learning API 4 (incl. full flow); suite total at this point is 340+.
+- Tests: model 24, diagnostic 3, learning API 4 (incl. full flow); suite total: 344 passing.
 Limits: thresholds are my judgement, not calibrated on data; problem->skill mapping is by topic/pattern; remediation lists use verified catalog IDs only.
 
 ## Next steps
