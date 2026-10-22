@@ -21,6 +21,7 @@ import { buildLearningSummary } from './learn/analytics.ts';
 import { QUESTION_VIEWS, gradeDiagnostic } from './learn/diagnostic.ts';
 import { loadAttempts, patternStats, pickNext, recommendedMode, recordAnswer } from './learn/patterns.ts';
 import { ITEMS, MODES, PATTERNS, guidedOptions, type ModeId } from '../shared/patterns.ts';
+import { buildJournal, compareSubmissions, listKb, saveExplanation, searchKb } from './learn/journal.ts';
 import { exerciseViews, findExercise } from './learn/complexity-exercises.ts';
 import { coachFor, referenceFor } from '../shared/coach.ts';
 import ts from 'typescript';
@@ -273,6 +274,12 @@ export function createApp(opts: AppOptions): Server {
       db.prepare('INSERT INTO dp_attempts(problem, mode, checks, reveals, created_at) VALUES(?,?,?,?,?)').run(String(b.problem), String(b.mode), Math.max(0, Math.floor(Number(b.checks) || 0)), Math.max(0, Math.floor(Number(b.reveals) || 0)), new Date().toISOString());
       return send(res, 200, { ok: true });
     }
+
+    if ((g = /^\/api\/problems\/(\d+)\/journal$/.exec(path)) && m === 'GET') return send(res, 200, buildJournal(db, asInt(g[1])));
+    if ((g = /^\/api\/problems\/(\d+)\/explanation$/.exec(path)) && m === 'POST') { const b = (await readBody(req, 20_000)) as { text?: string }; return send(res, 200, saveExplanation(db, asInt(g[1]), String(b.text ?? ''))); }
+    if ((g = /^\/api\/problems\/(\d+)\/compare$/.exec(path)) && m === 'GET') return send(res, 200, compareSubmissions(db, asInt(g[1]), asInt(url.searchParams.get('a') ?? ''), asInt(url.searchParams.get('b') ?? '')));
+    if (path === '/api/kb/search' && m === 'GET') return send(res, 200, searchKb(db, String(url.searchParams.get('q') ?? '').slice(0, 200)));
+    if (path === '/api/kb' && m === 'GET') return send(res, 200, listKb(db));
     if (path === '/api/learn-events' && m === 'POST') {
       const b = (await readBody(req, 2000)) as { kind?: string; problemId?: number; detail?: unknown };
       if (!['finding_hint', 'finding_detail'].includes(String(b.kind))) throw new HttpError(400, 'unknown event kind');

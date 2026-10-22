@@ -3,7 +3,7 @@ import { growthOf, predictionFor, type BenchSeries } from '../../shared/complexi
 import { getContent } from '../core/catalog.ts';
 import { dueReviews, listProblems } from '../core/progress.ts';
 import { QUESTIONS } from './diagnostic.ts';
-import { analyzeWeaknesses, collectEvidence, computeSkills, currentStage, recommend, type AnalysisInput, type ComplexityInfo, type DiagnosticInfo, type LabInfo, type ProblemInfo, type Recommendation, type SkillStatus, type Weakness } from './model.ts';
+import { analyzeWeaknesses, collectEvidence, computeSkills, currentStage, recommend, type AnalysisInput, type ComplexityInfo, type DiagnosticInfo, type LabInfo, skillsOfProblem, type ProblemInfo, type Recommendation, type SkillStatus, type Weakness } from './model.ts';
 
 type Row = Record<string, unknown>;
 const ms = (iso: unknown) => Date.parse(String(iso));
@@ -30,6 +30,11 @@ export function loadAnalysisInput(db: DatabaseSync, now = Date.now()): AnalysisI
     const reveals = Number(r.reveals); const guided = r.mode === 'guided';
     return { skill: 'dynamic programming' as const, at: ms(r.created_at), value: reveals > 0 ? 0.4 : guided ? 0.7 : 1, note: `DP table "${r.problem}" (${r.mode}${reveals ? `, ${reveals} revealed` : ''})` };
   });
+  const pById = new Map(problems.map((p) => [p.id, p]));
+  for (const r of db.prepare('SELECT problem_id, complete, created_at FROM explanations ORDER BY id').all() as Row[]) {
+    const p = pById.get(Number(r.problem_id)); const skill = p ? skillsOfProblem(p)[0] : undefined; if (!skill) continue;
+    labs.push({ skill, at: ms(r.created_at), value: r.complete ? 1 : 0.5, note: `Explained ${p!.title} in own words (${r.complete ? 'covered the key ideas' : 'missing key ideas'})` });
+  }
   const diagnostic: DiagnosticInfo[] = [];
   const last = db.prepare('SELECT results_json, created_at FROM diagnostic_attempts ORDER BY id DESC LIMIT 1').get() as Row | undefined;
   if (last) for (const q of (JSON.parse(String(last.results_json)) as { perQuestion: { id: string; correct: boolean; stage: number }[] }).perQuestion) {

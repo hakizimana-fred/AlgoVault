@@ -186,4 +186,18 @@ CREATE TABLE dp_attempts (
 );
 `,
   },
+  {
+    version: 8,
+    sql: `
+CREATE TABLE explanations (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  problem_id INTEGER NOT NULL,
+  text TEXT NOT NULL,
+  complete INTEGER NOT NULL,           -- did the keyword check find all required ideas?
+  assessment_json TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX idx_explanations_problem ON explanations(problem_id, id DESC);
+`,
+  },
 ];

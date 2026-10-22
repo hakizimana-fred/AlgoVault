@@ -6,6 +6,7 @@ import { CodeEditor } from '../components/CodeEditor.tsx';
 import { Panels } from '../components/Splitter.tsx';
 import { ResultsPanel } from '../components/ResultsPanel.tsx';
 import { ConsoleDock } from '../components/ConsoleDock.tsx';
+import { JournalPanel } from '../components/JournalPanel.tsx';
 import { CoachPanel } from '../components/CoachPanel.tsx';
 import { TracePanel } from '../components/TracePanel.tsx';
 import type { Finding } from '../../shared/types.ts';
@@ -32,7 +33,7 @@ function useActiveTimer(problemId: number): void {
   }, [problemId]);
 }
 
-type RightTab = 'results' | 'visualize' | 'tests' | 'history' | 'notes';
+type RightTab = 'results' | 'visualize' | 'tests' | 'history' | 'notes' | 'journal';
 type LeftTab = 'problem' | 'coach' | 'hints';
 
 export function Workspace({ id, mode, settings }: { id: number; mode: 'practice' | 'review'; settings: Settings }) {
@@ -50,6 +51,7 @@ export function Workspace({ id, mode, settings }: { id: number; mode: 'practice'
   const [result, setResult] = useState<RunResult | null>(null);
   const [resultKind, setResultKind] = useState<'run' | 'submit' | null>(null);
   const [findings, setFindings] = useState<Finding[]>([]);
+  const [journalKey, setJournalKey] = useState(0);
   const [history, setHistory] = useState<SubmissionSummary[]>([]);
   const [save, setSave] = useState<{ state: 'saved' | 'dirty' | 'error'; at?: string }>({ state: 'saved' });
   const [review, setReview] = useState<ReviewRow | null>(null);
@@ -132,7 +134,7 @@ export function Workspace({ id, mode, settings }: { id: number; mode: 'practice'
         if (r.review) setReview(r.review);
         const fresh = await api.problem(id); setD(fresh);
       }
-      setResultKind(kind); setSave({ state: 'saved', at: new Date().toISOString() }); loadHistory();
+      setResultKind(kind); setSave({ state: 'saved', at: new Date().toISOString() }); loadHistory(); setJournalKey((k) => k + 1);
     } catch (e) {
       setResult({ status: 'INTERNAL_ERROR', passed: 0, total: 0, results: [], diagnostics: [], wallMs: 0, isolation: '', message: (e as Error).message });
       setResultKind(kind);
@@ -225,7 +227,7 @@ export function Workspace({ id, mode, settings }: { id: number; mode: 'practice'
   const right = (
     <div className="flex h-full flex-col bg-panel">
       <div role="tablist" className="flex border-b border-line">
-        {(['results', 'visualize', 'tests', 'history', 'notes'] as RightTab[]).map((t) => <button key={t} role="tab" className="tab capitalize" aria-selected={rightTab === t} onClick={() => setRightTab(t)}>{t}</button>)}
+        {(['results', 'visualize', 'tests', 'history', 'journal', 'notes'] as RightTab[]).map((t) => <button key={t} role="tab" className="tab capitalize" aria-selected={rightTab === t} onClick={() => setRightTab(t)}>{t}</button>)}
       </div>
       <div className="min-h-0 flex-1 overflow-auto">
         {rightTab === 'results' && (
@@ -242,12 +244,16 @@ export function Workspace({ id, mode, settings }: { id: number; mode: 'practice'
                 {!prevSolution ? <button className="btn" onClick={() => void showPrevious()}>Show my earlier accepted solution</button> : <pre className="code max-h-72">{prevSolution}</pre>}
               </div>
             )}
+            {result?.status === 'ACCEPTED' && resultKind === 'submit' && mode === 'practice' && (
+              <div className="space-y-1 border-t border-line p-3"><p className="font-semibold text-ok">Solved. Now make it stick.</p><p className="text-muted">Explain in your own words why the algorithm works. It takes two minutes and is the best predictor that you will remember it.</p><button className="btn btn-primary" onClick={() => setRightTab('journal')}>Open the Journal</button></div>
+            )}
             {review && mode === 'practice' && <p className="border-t border-line p-3 text-[11px] text-muted">Next review due {review.dueDate} (step {review.step + 1}).</p>}
           </>
         )}
         {rightTab === 'visualize' && (d.content ? <TracePanel problemId={id} code={code} tests={d.content.tests} /> : <p className="p-3 text-muted">This problem has no local tests to trace.</p>)}
         {rightTab === 'tests' && <TestsPanel d={d} disabled={!!running || !hasTests} onRunOne={(i) => void execute('run', { indices: [i] })} onRunCustom={(input) => void execute('run', { custom: [{ input }] })} />}
         {rightTab === 'history' && <HistoryPanel items={history} onLoad={(sid) => void loadSubmission(sid)} reload={history.length} />}
+        {rightTab === 'journal' && <JournalPanel problemId={id} refresh={journalKey} solved={solved} />}
         {rightTab === 'notes' && <NotesPanel problemId={id} notes={d.notes} />}
       </div>
     </div>

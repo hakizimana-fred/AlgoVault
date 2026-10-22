@@ -94,6 +94,12 @@ Limits: thresholds are my judgement, not calibrated on data; problem->skill mapp
 - Tests added: patterns 12, dp/calltree 10 (every table verified against independent brute force: BFS, subset/subsequence/path enumeration, unmemoised recursion; every cell re-derived from its dependencies), lab API 3. DP table completions count as light evidence for the dynamic-programming skill (guided 0.7, independent 1.0, with reveals 0.4, weight 0.5) and can never reach Mastered by themselves.
 Limits: pattern keyword matching is approximate; DP tables are small fixed instances (values exist client-side since this is a local practice tool); the call tree draws up to 150 calls.
 
+## Milestone 7 (2026-10-22): Algorithm Thinking Recorder and knowledge base
+- Per-problem **Journal** tab (`src/components/JournalPanel.tsx`, `server/learn/journal.ts`): initial approach, alternatives, insights, mistakes, complexity (from Notes/Coach), failed attempts with the Detective's top symptom, help used (Coach level, Detective hints), the final accepted solution, and **side-by-side comparison of any two attempts** (`shared/diff.ts`, LCS line diff with collapsed context; randomised round-trip test).
+- **Explain why it works**: free-text explanation, kept (all versions) in `explanations` (migration v8) and checked by `shared/explain.ts`. Authored checklists for the ten guided problems (1, 3, 20, 56, 70, 104, 121, 200, 206, 704); other problems get general checks plus "names the relevant technique". Missing ideas produce targeted review links. It is a keyword check and the UI says so. A solved problem now prompts for the explanation; explanations count as light evidence for the problem's primary skill (complete 1.0, incomplete 0.5).
+- **Notes & knowledge base** page (`#/notes`): local search across notes, explanations and Coach answers (scored, snippet around the match; a title match alone only counts if every word matches), plus a list of problems you have written about.
+- Tests: explain/diff 10, journal API 5 (story, compare, assessment, search, evidence, export). New tables in export/restore: explanations.
+
 ## Next steps
 1. **Tauri 2 shell**: `sudo apt install libwebkit2gtk-4.1-dev build-essential libssl-dev librsvg2-dev`, install Rust via rustup, `pnpm add -D @tauri-apps/cli`, add `src-tauri` that launches the bundled Node service as a sidecar and loads `http://127.0.0.1:4873` (CSP already allows only self). Needs ~3 GB of free disk; this machine has little.
 2. Verify the catalog against an authorized index; flip entries to `verified`.
