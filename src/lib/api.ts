@@ -40,6 +40,13 @@ export interface CoachView {
   templates: { id: string; name: string; recognize: string[]; whenUseful: string; whyItWorks: string; pitfalls: string[]; complexity: string }[];
 }
 
+export interface SkillStatusView { skill: string; state: 'Unknown' | 'Learning' | 'Developing' | 'Proficient' | 'Mastered'; confidence: 'none' | 'low' | 'moderate' | 'high'; weight: number; rate: number | null; evidenceCount: number; because: string[]; next: string }
+export interface WeaknessView { id: string; kind: 'demonstrated' | 'watch'; skill?: string; title: string; evidence: string[]; advice: string; action?: { label: string; href: string } }
+export interface RecommendationView { kind: string; title: string; reason: string; evidence: string[]; href: string; problemId?: number }
+export interface LearningSummary { skills: SkillStatusView[]; stage: { n: number; name: string; missing: string[] }; strengths: { skill: string; state: string; why: string }[]; weaknesses: WeaknessView[]; recommendations: RecommendationView[]; diagnosticTaken: boolean; evidenceCount: number }
+export interface DiagQuestionView { id: string; stage: number; skill: string; question: string; code?: string; options: string[] }
+export interface DiagResult { correct: number; total: number; perQuestion: { id: string; skill: string; stage: number; chosen: number; correct: boolean; answer: number; explanation: string }[]; perStage: { stage: number; correct: number; total: number }[]; startStage: number; advice: string; takenAt?: string }
+
 export class ApiError extends Error { status: number; constructor(status: number, message: string) { super(message); this.status = status; } }
 
 export async function call<T>(method: string, path: string, body?: unknown, extra: RequestInit = {}): Promise<T> {
@@ -80,6 +87,9 @@ export const api = {
   rate: (id: number, rating: 'again' | 'hard' | 'good' | 'easy') => call<ReviewRow>('POST', `/api/problems/${id}/review`, { rating }),
   dueReviews: () => call<(ReviewRow & { title?: string; hasTests: boolean })[]>('GET', '/api/reviews/due'),
   dashboard: () => call<Dashboard>('GET', '/api/dashboard'),
+  learning: () => call<LearningSummary>('GET', '/api/learning'),
+  diagnostic: () => call<{ questions: DiagQuestionView[]; last: DiagResult | null }>('GET', '/api/diagnostic'),
+  submitDiagnostic: (answers: Record<string, number>) => call<DiagResult>('POST', '/api/diagnostic', { answers }),
   settings: () => call<Settings>('GET', '/api/settings'),
   saveSettings: (s: Partial<Settings>) => call<Settings>('PUT', '/api/settings', s),
   backups: () => call<{ name: string; bytes: number; mtime: string }[]>('GET', '/api/backups'),

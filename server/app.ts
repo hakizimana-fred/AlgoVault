@@ -17,6 +17,8 @@ import { traceTest } from './trace/run.ts';
 import { diagnose } from './learn/detective.ts';
 import * as ls from './learn/store.ts';
 import { experimentMeta, runBenchmark } from './learn/bench.ts';
+import { buildLearningSummary } from './learn/analytics.ts';
+import { QUESTION_VIEWS, gradeDiagnostic } from './learn/diagnostic.ts';
 import { exerciseViews, findExercise } from './learn/complexity-exercises.ts';
 import { coachFor, referenceFor } from '../shared/coach.ts';
 import ts from 'typescript';
@@ -214,6 +216,21 @@ export function createApp(opts: AppOptions): Server {
       const correct = choice === ex.answer;
       db.prepare('INSERT INTO complexity_answers(exercise_id, choice, correct, reasoning, created_at) VALUES(?,?,?,?,?)').run(ex.id, choice, correct ? 1 : 0, reasoning, new Date().toISOString());
       return send(res, 200, { correct, answer: ex.answer, explanation: ex.explanation });
+    }
+
+    if (path === '/api/learning' && m === 'GET') return send(res, 200, buildLearningSummary(db));
+    if (path === '/api/diagnostic' && m === 'GET') {
+      const last = db.prepare('SELECT results_json, created_at FROM diagnostic_attempts ORDER BY id DESC LIMIT 1').get() as { results_json: string; created_at: string } | undefined;
+      return send(res, 200, { questions: QUESTION_VIEWS, last: last ? { ...(JSON.parse(last.results_json) as object), takenAt: last.created_at } : null });
+    }
+    if (path === '/api/diagnostic' && m === 'POST') {
+      const b = (await readBody(req, 20_000)) as { answers?: Record<string, number> };
+      const answers = b.answers ?? {};
+      if (typeof answers !== 'object' || Object.values(answers).some((v) => !Number.isInteger(v))) throw new HttpError(400, 'answers must map question ids to option numbers');
+      if (Object.keys(answers).length < QUESTION_VIEWS.length) throw new HttpError(400, 'Answer every question (pick “I don’t know” if you are unsure; it counts as not yet known, not as a penalty).');
+      const result = gradeDiagnostic(answers);
+      db.prepare('INSERT INTO diagnostic_attempts(answers_json, results_json, created_at) VALUES(?,?,?)').run(JSON.stringify(answers), JSON.stringify(result), new Date().toISOString());
+      return send(res, 200, result);
     }
     if (path === '/api/learn-events' && m === 'POST') {
       const b = (await readBody(req, 2000)) as { kind?: string; problemId?: number; detail?: unknown };

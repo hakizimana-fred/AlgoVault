@@ -144,4 +144,15 @@ CREATE TABLE complexity_answers (
 CREATE INDEX idx_complexity_answers_ex ON complexity_answers(exercise_id, id DESC);
 `,
   },
+  {
+    version: 5,
+    sql: `
+CREATE TABLE diagnostic_attempts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  answers_json TEXT NOT NULL,
+  results_json TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+`,
+  },
 ];
