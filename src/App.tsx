@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { api, type Settings, type Status } from './lib/api.ts';
 import { useRoute } from './lib/useRoute.ts';
+import { RecursionLab } from './pages/RecursionLab.tsx';
+import { Patterns } from './pages/Patterns.tsx';
 import { Diagnostic } from './pages/Diagnostic.tsx';
 import { Complexity } from './pages/Complexity.tsx';
 import { DataStructures } from './pages/DataStructures.tsx';
@@ -10,7 +12,7 @@ import { Review } from './pages/Review.tsx';
 import { Settings as SettingsPage } from './pages/Settings.tsx';
 import { Workspace } from './pages/Workspace.tsx';
 
-const NAV: [string, string][] = [['', 'Dashboard'], ['problems', 'Problems'], ['structures', 'Data Structures'], ['complexity', 'Complexity Lab'], ['diagnostic', 'Diagnostic'], ['review', 'Review'], ['settings', 'Settings']];
+const NAV: [string, string][] = [['', 'Dashboard'], ['problems', 'Problems'], ['structures', 'Data Structures'], ['patterns', 'Pattern Trainer'], ['recursion', 'Recursion & DP'], ['complexity', 'Complexity Lab'], ['diagnostic', 'Diagnostic'], ['review', 'Review'], ['settings', 'Settings']];
 
 export function App() {
   const route = useRoute();
@@ -31,6 +33,8 @@ export function App() {
   let page: React.ReactNode;
   if (section === 'problem' && Number.isInteger(id)) page = <Workspace key={`${id}-${route.query.get('mode')}`} id={id} mode={route.query.get('mode') === 'review' ? 'review' : 'practice'} settings={settings} />;
   else if (section === 'problems') page = <Library />;
+  else if (section === 'recursion') page = <RecursionLab />;
+  else if (section === 'patterns') page = <Patterns />;
   else if (section === 'diagnostic') page = <Diagnostic />;
   else if (section === 'structures') page = <DataStructures />;
   else if (section === 'complexity') page = <Complexity />;

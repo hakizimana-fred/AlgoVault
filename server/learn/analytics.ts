@@ -3,7 +3,7 @@ import { growthOf, predictionFor, type BenchSeries } from '../../shared/complexi
 import { getContent } from '../core/catalog.ts';
 import { dueReviews, listProblems } from '../core/progress.ts';
 import { QUESTIONS } from './diagnostic.ts';
-import { analyzeWeaknesses, collectEvidence, computeSkills, currentStage, recommend, type AnalysisInput, type ComplexityInfo, type DiagnosticInfo, type ProblemInfo, type Recommendation, type SkillStatus, type Weakness } from './model.ts';
+import { analyzeWeaknesses, collectEvidence, computeSkills, currentStage, recommend, type AnalysisInput, type ComplexityInfo, type DiagnosticInfo, type LabInfo, type ProblemInfo, type Recommendation, type SkillStatus, type Weakness } from './model.ts';
 
 type Row = Record<string, unknown>;
 const ms = (iso: unknown) => Date.parse(String(iso));
@@ -26,12 +26,16 @@ export function loadAnalysisInput(db: DatabaseSync, now = Date.now()): AnalysisI
     for (const s of series) { const g = growthOf(s.points); if (g && preds[s.id]) complexity.push({ kind: 'prediction', id: `${r.id}:${s.id}`, correct: predictionFor(g.doublingRatio) === preds[s.id], at: ms(r.created_at) }); }
   }
 
+  const labs: LabInfo[] = (db.prepare('SELECT id, problem, mode, reveals, created_at FROM dp_attempts').all() as Row[]).map((r) => {
+    const reveals = Number(r.reveals); const guided = r.mode === 'guided';
+    return { skill: 'dynamic programming' as const, at: ms(r.created_at), value: reveals > 0 ? 0.4 : guided ? 0.7 : 1, note: `DP table "${r.problem}" (${r.mode}${reveals ? `, ${reveals} revealed` : ''})` };
+  });
   const diagnostic: DiagnosticInfo[] = [];
   const last = db.prepare('SELECT results_json, created_at FROM diagnostic_attempts ORDER BY id DESC LIMIT 1').get() as Row | undefined;
   if (last) for (const q of (JSON.parse(String(last.results_json)) as { perQuestion: { id: string; correct: boolean; stage: number }[] }).perQuestion) {
     const def = QUESTIONS.find((x) => x.id === q.id); if (def) diagnostic.push({ skill: def.skill, correct: q.correct, at: ms(last.created_at), stage: q.stage });
   }
-  return { problems, submissions, findings, reviews, complexity, diagnostic, now };
+  return { problems, submissions, findings, reviews, complexity, diagnostic, labs, now };
 }
 
 export interface LearningSummary {

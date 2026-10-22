@@ -19,6 +19,8 @@ import * as ls from './learn/store.ts';
 import { experimentMeta, runBenchmark } from './learn/bench.ts';
 import { buildLearningSummary } from './learn/analytics.ts';
 import { QUESTION_VIEWS, gradeDiagnostic } from './learn/diagnostic.ts';
+import { loadAttempts, patternStats, pickNext, recommendedMode, recordAnswer } from './learn/patterns.ts';
+import { ITEMS, MODES, PATTERNS, guidedOptions, type ModeId } from '../shared/patterns.ts';
 import { exerciseViews, findExercise } from './learn/complexity-exercises.ts';
 import { coachFor, referenceFor } from '../shared/coach.ts';
 import ts from 'typescript';
@@ -231,6 +233,45 @@ export function createApp(opts: AppOptions): Server {
       const result = gradeDiagnostic(answers);
       db.prepare('INSERT INTO diagnostic_attempts(answers_json, results_json, created_at) VALUES(?,?,?)').run(JSON.stringify(answers), JSON.stringify(result), new Date().toISOString());
       return send(res, 200, result);
+    }
+
+    if (path === '/api/patterns/meta' && m === 'GET') {
+      const attempts = loadAttempts(db);
+      return send(res, 200, { patterns: PATTERNS.map(({ synonyms: _s, ...p }) => p), modes: MODES, recommended: recommendedMode(attempts), stats: patternStats(attempts), itemCount: ITEMS.length });
+    }
+    if (path === '/api/patterns/next' && m === 'GET') {
+      const mode = (url.searchParams.get('mode') ?? 'guided') as ModeId; if (!['guided', 'open', 'blind'].includes(mode)) throw new HttpError(400, 'bad mode');
+      const { item, reason } = pickNext(loadAttempts(db), mode, url.searchParams.get('not') ?? undefined);
+      return send(res, 200, { id: item.id, mode, reason, title: mode === 'blind' ? null : item.title, statement: item.statement, constraints: item.constraints, clues: mode === 'guided' ? item.clues : [], options: mode === 'guided' ? guidedOptions(item) : mode === 'open' ? PATTERNS.map((p) => p.id) : null });
+    }
+    if ((g = /^\/api\/patterns\/([\w-]+)\/answer$/.exec(path)) && m === 'POST') {
+      const r = recordAnswer(db, g[1]!, (await readBody(req, 20_000)) as Record<string, unknown>);
+      const it = r.item;
+      return send(res, 200, { attemptId: r.id, grade: r.grade, detected: r.detected, reveal: { title: it.title, primary: it.primary, also: it.also, straightforward: it.straightforward, inefficiency: it.inefficiency, signals: it.signals, why: it.why, compare: it.compare ?? null } });
+    }
+    if ((g = /^\/api\/patterns\/attempts\/(\d+)\/self-grade$/.exec(path)) && m === 'POST') {
+      const row = db.prepare("SELECT mode FROM pattern_attempts WHERE id = ?").get(asInt(g[1])) as { mode: string } | undefined;
+      if (!row) throw new HttpError(404, 'No such attempt');
+      if (row.mode !== 'blind') throw new HttpError(409, 'Only blind-mode answers (free text) can be self-graded');
+      db.prepare('UPDATE pattern_attempts SET correct = 1, self_graded = 1 WHERE id = ?').run(asInt(g[1])); return send(res, 200, { ok: true });
+    }
+
+    if (path === '/api/trace-free' && m === 'POST') {
+      const b = (await readBody(req, 60_000)) as { code?: string; fn?: string; args?: unknown };
+      const code = String(b.code ?? ''); const fn = String(b.fn ?? 'solve');
+      if (code.length > 20_000) throw new HttpError(413, 'Code too long for the lab (20,000 characters)');
+      if (!/^[A-Za-z_$][\w$]*$/.test(fn)) throw new HttpError(400, 'Function name must be an identifier');
+      if (!Array.isArray(b.args) || b.args.length > 6) throw new HttpError(400, 'args must be an array of at most 6 arguments');
+      if (JSON.stringify(b.args).length > 10_000) throw new HttpError(413, 'Arguments too large');
+      const spec = { kind: 'function' as const, fn, params: b.args.map((_, i) => ({ name: `arg${i}`, type: 'any' })), returns: { type: 'any' }, compare: 'exact' as const };
+      const limits = { ...getSettings(db).limits, perTestMs: Math.min(getSettings(db).limits.perTestMs, 3000) };
+      return send(res, 200, await limiter.run(() => traceTest({ code, spec, test: { input: b.args, expected: null, noExpected: true }, limits })));
+    }
+    if (path === '/api/dp/attempt' && m === 'POST') {
+      const b = (await readBody(req, 2000)) as { problem?: string; mode?: string; checks?: number; reveals?: number };
+      if (!['stairs', 'coins', 'lcs', 'knapsack', 'grid', 'edit'].includes(String(b.problem)) || !['guided', 'partial', 'blank'].includes(String(b.mode))) throw new HttpError(400, 'bad problem or mode');
+      db.prepare('INSERT INTO dp_attempts(problem, mode, checks, reveals, created_at) VALUES(?,?,?,?,?)').run(String(b.problem), String(b.mode), Math.max(0, Math.floor(Number(b.checks) || 0)), Math.max(0, Math.floor(Number(b.reveals) || 0)), new Date().toISOString());
+      return send(res, 200, { ok: true });
     }
     if (path === '/api/learn-events' && m === 'POST') {
       const b = (await readBody(req, 2000)) as { kind?: string; problemId?: number; detail?: unknown };

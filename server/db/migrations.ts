@@ -155,4 +155,35 @@ CREATE TABLE diagnostic_attempts (
 );
 `,
   },
+  {
+    version: 6,
+    sql: `
+CREATE TABLE pattern_attempts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  item_id TEXT NOT NULL,
+  mode TEXT NOT NULL,                 -- guided | open | blind
+  chosen_json TEXT NOT NULL,          -- pattern ids chosen (or detected from free text)
+  correct INTEGER NOT NULL,
+  straightforward TEXT NOT NULL DEFAULT '',
+  reasoning TEXT NOT NULL DEFAULT '',
+  text TEXT NOT NULL DEFAULT '',      -- blind mode: the learner's own words
+  self_graded INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX idx_pattern_attempts_item ON pattern_attempts(item_id, id DESC);
+`,
+  },
+  {
+    version: 7,
+    sql: `
+CREATE TABLE dp_attempts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  problem TEXT NOT NULL,
+  mode TEXT NOT NULL,                 -- guided | partial | blank (how much of the table was prefilled)
+  checks INTEGER NOT NULL,            -- how many times the learner pressed Check before finishing
+  reveals INTEGER NOT NULL,           -- cells revealed instead of computed
+  created_at TEXT NOT NULL
+);
+`,
+  },
 ];
