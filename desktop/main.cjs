@@ -12,20 +12,9 @@ const packaged = app.isPackaged;
 const ROOT = packaged ? path.join(process.resourcesPath, 'service') : path.join(__dirname, '..');
 const BUNDLED_NODE = packaged ? path.join(process.resourcesPath, 'runtime', 'node') : undefined;
 
-// Chromium's sandbox needs either a setuid helper or unprivileged user namespaces. Ubuntu 24.04 restricts the latter
-// by default, which makes Electron refuse to start. Fall back to --no-sandbox ONLY in that situation. The renderer only
-// ever loads this app's own loopback origin (navigation elsewhere is blocked below), under a strict CSP.
-function sandboxUsable() {
-  try {
-    const helper = path.join(path.dirname(process.execPath), 'chrome-sandbox');
-    const st = fs.statSync(helper); if (st.uid === 0 && (st.mode & 0o4000)) return true;
-  } catch { /* no helper */ }
-  try { if (fs.readFileSync('/proc/sys/kernel/apparmor_restrict_unprivileged_userns', 'utf8').trim() === '1') return false; } catch { /* file absent: not restricted */ }
-  try { if (fs.readFileSync('/proc/sys/kernel/unprivileged_userns_clone', 'utf8').trim() === '0') return false; } catch { /* absent */ }
-  return true;
-}
-const noSandbox = process.platform === 'linux' && !sandboxUsable();
-if (noSandbox) app.commandLine.appendSwitch('no-sandbox');
+// The Chromium sandbox decision is made before this file runs, so --no-sandbox is added by desktop/launch.cjs (on the
+// command line) when needed. Here we only read it, to keep the window's own sandbox setting consistent and to report it.
+const noSandbox = process.argv.includes('--no-sandbox');
 app.commandLine.appendSwitch('disable-features', 'Translate,MediaRouter');
 
 let service = null; let win = null; let quitting = false;

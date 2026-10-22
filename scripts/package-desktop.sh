@@ -14,10 +14,10 @@ NAME="algovault-desktop-$VER-linux-x64"; OUT="release/$NAME"
 rm -rf "$OUT"; mkdir -p "$OUT"
 pnpm -s build
 cp -r "$ELECTRON_DIST/." "$OUT/"
-mv "$OUT/electron" "$OUT/algovault"
+mv "$OUT/electron" "$OUT/algovault-bin"
 rm -f "$OUT/resources/default_app.asar" "$OUT/LICENSES.chromium.html" 
 mkdir -p "$OUT/resources/app" "$OUT/resources/service/node_modules" "$OUT/resources/service/catalog/generated" "$OUT/resources/runtime"
-cp desktop/main.cjs desktop/service.cjs "$OUT/resources/app/"
+cp desktop/main.cjs desktop/service.cjs desktop/launch.cjs "$OUT/resources/app/"
 printf '{ "name": "algovault-desktop", "version": "%s", "main": "main.cjs", "description": "AlgoVault desktop" }\n' "$VER" > "$OUT/resources/app/package.json"
 cp -r dist "$OUT/resources/service/dist"
 cp -r server shared "$OUT/resources/service/"
@@ -26,6 +26,13 @@ cp package.json "$OUT/resources/service/"
 cp -rL node_modules/typescript "$OUT/resources/service/node_modules/typescript"
 cp "$(readlink -f "$(command -v node)")" "$OUT/resources/runtime/node"
 cp packaging/algovault.svg "$OUT/algovault.svg"
+# `algovault` is a small launcher (see desktop/launch.cjs): it starts the app and retries with --no-sandbox if Chromium cannot sandbox itself
+cat > "$OUT/algovault" <<'LAUNCH'
+#!/bin/sh
+HERE="$(dirname "$(readlink -f "$0")")"
+exec "$HERE/resources/runtime/node" "$HERE/resources/app/launch.cjs" "$@"
+LAUNCH
+chmod +x "$OUT/algovault"
 cat > "$OUT/algovault.desktop" <<DESK
 [Desktop Entry]
 Type=Application
@@ -44,7 +51,7 @@ echo "folder:  $OUT  ($(du -sh "$OUT" | cut -f1))"; ls -lh "release/$NAME.tar.gz
 if command -v dpkg-deb >/dev/null; then
   D="release/deb-staging"; rm -rf "$D"; mkdir -p "$D/DEBIAN" "$D/opt/algovault" "$D/usr/bin" "$D/usr/share/applications" "$D/usr/share/icons/hicolor/scalable/apps"
   cp -r "$OUT/." "$D/opt/algovault/"
-  ln -s /opt/algovault/algovault "$D/usr/bin/algovault"
+  ln -s /opt/algovault/algovault "$D/usr/bin/algovault" # the launcher script (resolves its own path through the symlink)
   cp "$OUT/algovault.desktop" "$D/usr/share/applications/algovault.desktop"; cp packaging/algovault.svg "$D/usr/share/icons/hicolor/scalable/apps/algovault.svg"
   SIZE=$(du -sk "$D/opt" | cut -f1)
   cat > "$D/DEBIAN/control" <<CTRL
@@ -62,8 +69,8 @@ Description: Offline algorithm training laboratory
 CTRL
   cat > "$D/DEBIAN/postinst" <<'POST'
 #!/bin/sh
-# Chromium's SUID sandbox helper is not used; the app falls back to --no-sandbox only when the kernel restricts user namespaces.
-chmod 0755 /opt/algovault/algovault 2>/dev/null || true
+# The launcher falls back to --no-sandbox only if Chromium cannot create its sandbox on this system.
+chmod 0755 /opt/algovault/algovault /opt/algovault/algovault-bin 2>/dev/null || true
 exit 0
 POST
   chmod 0755 "$D/DEBIAN/postinst"

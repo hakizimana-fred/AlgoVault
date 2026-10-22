@@ -18,9 +18,9 @@
     "gen:content": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/gen-content.ts",
     "package": "bash scripts/package.sh",
     "offline-check": "bash scripts/offline-check.sh",
-    "desktop": "pnpm build && electron desktop/main.cjs",
-    "desktop:run": "electron desktop/main.cjs",
-    "desktop:smoke": "ALGOVAULT_DESKTOP_SMOKE=1 electron desktop/main.cjs",
+    "desktop": "pnpm build && node desktop/launch.cjs",
+    "desktop:run": "node desktop/launch.cjs",
+    "desktop:smoke": "ALGOVAULT_DESKTOP_SMOKE=1 node desktop/launch.cjs",
     "package:desktop": "bash scripts/package-desktop.sh"
   },
   "dependencies": {
