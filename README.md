@@ -31,3 +31,9 @@ pnpm package                    # release/algovault-<version>-linux-x64.tar.gz
 ```
 
 Layout: `src/` React UI · `server/` local service (API, SQLite, execution engine) · `server/exec/` compile + sandbox + harness · `catalog/` manifest and problem definitions · `shared/` types · `scripts/` tooling · `tests/`.
+
+## Desktop app
+
+AlgoVault also runs as a native desktop window (Electron) around the same local service, sharing the same data as the web
+version. `pnpm desktop` runs it from the repository; `pnpm package:desktop` builds a runnable folder, a tarball and a
+`.deb`. Details, security notes and troubleshooting: [docs/DESKTOP.md](docs/DESKTOP.md).
