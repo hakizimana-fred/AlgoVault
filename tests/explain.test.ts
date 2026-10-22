@@ -47,3 +47,21 @@ describe('explanation assessment', () => {
   });
   it('authored problems cover the ten guided problems', () => { expect(AUTHORED_EXPLANATION_PROBLEMS.sort((x, y) => x - y)).toEqual([1, 3, 20, 56, 70, 104, 121, 200, 206, 704]); });
 });
+
+import { judgeComplexity, normalizeBigO } from '../shared/complexity.ts';
+describe('complexity statements', () => {
+  it('normalises the many ways people write the same class', () => {
+    for (const s of ['O(n)', 'o(n)', 'linear O(n)', ' O( n ) ']) expect(normalizeBigO(s)).toBe('n');
+    for (const s of ['O(n log n)', 'O(n*log(n))', 'O(nlogn)', 'O(n · log n)', 'n log n', 'O(n log2 n)']) expect(normalizeBigO(s)).toBe('nlogn');
+    for (const s of ['O(n^2)', 'O(n²)', 'O(n*n)', 'O(n2)', 'O(n^{2})', 'O(n·n)']) expect(normalizeBigO(s)).toBe('n^2');
+    for (const s of ['O(log n)', 'O(logn)', 'O(log(n))', 'O(lg n)']) expect(normalizeBigO(s)).toBe('logn');
+    expect(normalizeBigO('O(1)')).toBe('1'); expect(normalizeBigO('O(2^n)')).toBe('2^n'); expect(normalizeBigO('O(n + q)')).toBe('n+q');
+  });
+  it('judges against the optimal and acceptable alternatives', () => {
+    expect(judgeComplexity('O(n)', ['n'], ['nlogn'])).toBe('optimal');
+    expect(judgeComplexity('O(n log n)', ['n'], ['nlogn'])).toBe('valid-alternative');
+    expect(judgeComplexity('O(n^2)', ['n'], ['nlogn'])).toBe('mismatch');
+    expect(judgeComplexity('', ['n'])).toBe('missing');
+    expect(judgeComplexity('it is fast', ['n'])).toBe('mismatch');
+  });
+});

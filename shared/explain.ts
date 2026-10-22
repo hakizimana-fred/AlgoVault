@@ -3,7 +3,7 @@ import { detectPatterns } from './patterns.ts';
 // Explanation check: did the learner's own-words explanation cover the key ideas? This is a keyword check, not
 // understanding detection, so it says what it looked for and never pretends to grade quality.
 
-interface Idea { id: string; label: string; any: string[]; required?: boolean; review: string }
+export interface Idea { id: string; label: string; any: string[]; required?: boolean; review: string }
 
 const IDEAS: Record<number, Idea[]> = {
   1: [
@@ -66,19 +66,25 @@ const has = (t: string, words: string[]) => words.some((w) => t.includes(w));
 const norm = (s: string) => s.toLowerCase().replace(/[−–—]/g, '-').replace(/\s+/g, ' ');
 
 export function assessExplanation(problemId: number, text: string, relevantPatternIds: string[] = []): Assessment {
+  return assessIdeas(IDEAS[problemId], text, relevantPatternIds, `#/problem/${problemId}`);
+}
+
+/** The same check for any list of key ideas (used by Wizard Trials, whose problems are not in the catalog). */
+export function assessIdeas(ideas: Idea[] | undefined, text: string, relevantPatternIds: string[] = [], base = '#/'): Assessment {
+  const problemId = 0;
   const t = norm(text); const words = t.split(' ').filter(Boolean).length;
   const checks: Check[] = []; const review: Assessment['review'] = [];
-  const ideas = IDEAS[problemId];
-  for (const i of ideas ?? []) { const ok = has(t, i.any.map(norm)); checks.push({ id: i.id, label: i.label, ok, kind: 'idea', required: !!i.required }); if (!ok) review.push({ label: i.review, href: `#/problem/${problemId}` }); }
-  if (!ideas && relevantPatternIds.length) { const mentioned = detectPatterns(text); const ok = mentioned.some((m) => relevantPatternIds.includes(m)); checks.push({ id: 'technique', label: 'Names the technique used', ok, kind: 'idea', required: true }); if (!ok) review.push({ label: 'Name the technique in your explanation. The Coach pattern guide for this problem lists how to recognise it.', href: `#/problem/${problemId}` }); }
+  for (const i of ideas ?? []) { const ok = has(t, i.any.map(norm)); checks.push({ id: i.id, label: i.label, ok, kind: 'idea', required: !!i.required }); if (!ok) review.push({ label: i.review, href: base }); }
+  if (!ideas && relevantPatternIds.length) { const mentioned = detectPatterns(text); const ok = mentioned.some((m) => relevantPatternIds.includes(m)); checks.push({ id: 'technique', label: 'Names the technique used', ok, kind: 'idea', required: true }); if (!ok) review.push({ label: 'Name the technique in your explanation. The Coach pattern guide for this problem lists how to recognise it.', href: base }); }
   const gen: [string, string, boolean, string, string][] = [
-    ['length', 'Long enough to explain the idea (about 25+ words)', words >= 25, 'Say more: what does the algorithm do, step by step, and why is that enough?', `#/problem/${problemId}`],
-    ['why', 'Says why it is correct, not just what it does', has(t, ['because', 'so that', 'since', 'therefore', 'guarantee', 'invariant', 'which means', 'that means', 'this ensures', 'this way']), 'Add a “because”: what fact makes the algorithm return the right answer?', `#/problem/${problemId}`],
+    ['length', 'Long enough to explain the idea (about 25+ words)', words >= 25, 'Say more: what does the algorithm do, step by step, and why is that enough?', base],
+    ['why', 'Says why it is correct, not just what it does', has(t, ['because', 'so that', 'since', 'therefore', 'guarantee', 'invariant', 'which means', 'that means', 'this ensures', 'this way']), 'Add a “because”: what fact makes the algorithm return the right answer?', base],
     ['complexity', 'States the time and space cost', /o\(|linear|quadratic|logarithmic|constant|n log/.test(t), 'State the time and space complexity and justify each in a sentence.', '#/complexity'],
-    ['edges', 'Mentions an edge case', has(t, ['empty', 'single', 'one element', 'duplicate', 'negative', 'zero', 'null', 'edge', 'corner', 'no solution', 'not found']), 'Which unusual input could break it (empty, one element, duplicates)?', `#/problem/${problemId}`],
+    ['edges', 'Mentions an edge case', has(t, ['empty', 'single', 'one element', 'duplicate', 'negative', 'zero', 'null', 'edge', 'corner', 'no solution', 'not found']), 'Which unusual input could break it (empty, one element, duplicates)?', base],
   ];
   for (const [id, label, ok, adv, href] of gen) { checks.push({ id, label, ok, kind: 'general', required: id === 'length' || id === 'why' }); if (!ok) review.push({ label: adv, href }); }
   const missing = checks.filter((c) => !c.ok).map((c) => c.label);
   const complete = checks.filter((c) => c.required).every((c) => c.ok);
+  void problemId;
   return { checks, complete, missing, review: review.slice(0, 4), authored: !!ideas, words };
 }

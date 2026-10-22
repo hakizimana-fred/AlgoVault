@@ -32,7 +32,7 @@ export interface SubmissionInfo { id: number; problemId: number; kind: string; m
 export interface FindingInfo { submissionId: number; problemId: number; category: string; kind: string; confidence: string; rule: string; at: number }
 export interface ReviewInfo { problemId: number; rating: 'again' | 'hard' | 'good' | 'easy'; at: number; intervalDays: number }
 export interface ComplexityInfo { kind: 'exercise' | 'prediction'; id: string; correct: boolean; at: number }
-export interface LabInfo { skill: Skill; value: number; at: number; note: string }
+export interface LabInfo { skill: Skill; value: number; at: number; note: string; weight?: number }
 export interface DiagnosticInfo { skill: Skill; correct: boolean; at: number; stage: number }
 
 const TOPIC_SKILLS: Record<string, Skill[]> = {
@@ -118,7 +118,7 @@ export function collectEvidence(inp: EvidenceInput): Evidence[] {
     skillsOfProblem(p).forEach((skill, i) => ev.push({ skill, value: v, weight: i === 0 ? 1 : 0.5, at: r.at, source: 'review', independent: r.rating === 'good' || r.rating === 'easy', difficulty: p.difficulty, problemId: p.id, note: `Review of ${p.title}: ${r.rating}` }));
   }
   for (const c of inp.complexity) ev.push({ skill: 'complexity analysis', value: c.correct ? 1 : 0.2, weight: c.kind === 'exercise' ? 0.6 : 0.4, at: c.at, source: 'complexity', independent: c.correct, note: `Complexity ${c.kind} ${c.id}: ${c.correct ? 'correct' : 'incorrect'}` });
-  for (const l of inp.labs ?? []) ev.push({ skill: l.skill, value: l.value, weight: 0.5, at: l.at, source: 'lab', independent: l.value >= 0.9, note: l.note });
+  for (const l of inp.labs ?? []) ev.push({ skill: l.skill, value: l.value, weight: l.weight ?? 0.5, at: l.at, source: 'lab', independent: l.value >= 0.9, note: l.note });
   for (const d of inp.diagnostic) ev.push({ skill: d.skill, value: d.correct ? 1 : 0, weight: 0.6, at: d.at, source: 'diagnostic', independent: d.correct, note: `Diagnostic question: ${d.correct ? 'correct' : 'incorrect'}` });
   return ev;
 }

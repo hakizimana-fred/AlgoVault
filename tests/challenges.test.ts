@@ -9,7 +9,7 @@ describe('parameters', () => {
   it('clamps hostile input to safe ranges and falls back to defaults', () => {
     expect(clampParams({ size: 1e9, range: -5, distribution: 'bogus' as never })).toMatchObject({ size: 500, range: 1, distribution: 'random' });
     expect(clampParams({ size: 'x' as never })).toMatchObject({ size: DEFAULT_PARAMS.size });
-    expect(clampParams({})).toEqual(DEFAULT_PARAMS);
+    expect(clampParams({})).toEqual(DEFAULT_PARAMS); expect(clampParams({ stressSize: 1e12 }).stressSize).toBe(1_000_000);
   });
 });
 
@@ -37,6 +37,9 @@ describe('suites are deterministic and follow each template’s constraints', ()
         if (t.id === 'range-sums') { const [nums, qs] = input as [number[], number[][]]; for (const [l, r] of qs) { expect(l).toBeGreaterThanOrEqual(0); expect(l).toBeLessThanOrEqual(r!); expect(r!).toBeLessThan(nums.length); } }
         if (t.id === 'balanced-brackets') expect(/^[()[\]{}]*$/.test(input[0] as string)).toBe(true);
         if (t.id === 'count-ways') expect(input[0] as number).toBeLessThanOrEqual(35);
+        if (t.id === 'count-occurrences') expect(sorted(input[0])).toBe(true);
+        if (t.id === 'max-product') expect((input[0] as number[]).every((x) => Math.abs(x) <= 4) && (input[0] as number[]).length <= 25).toBe(true);
+        if (t.id === 'min-add-valid') expect(/^[()]*$/.test(input[0] as string)).toBe(true);
       }
     }
   });

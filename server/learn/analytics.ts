@@ -2,6 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { growthOf, predictionFor, type BenchSeries } from '../../shared/complexity.ts';
 import { getContent } from '../core/catalog.ts';
 import { dueReviews, listProblems } from '../core/progress.ts';
+import { trialEvidence } from './trials.ts';
 import { TEMPLATES } from './challenges.ts';
 import { QUESTIONS } from './diagnostic.ts';
 import { analyzeWeaknesses, collectEvidence, computeSkills, currentStage, recommend, type AnalysisInput, type ComplexityInfo, type DiagnosticInfo, type LabInfo, skillsOfProblem, type ProblemInfo, type Recommendation, type SkillStatus, type Weakness } from './model.ts';
@@ -40,6 +41,7 @@ export function loadAnalysisInput(db: DatabaseSync, now = Date.now()): AnalysisI
     const t = TEMPLATES.find((x) => x.id === r.template); if (!t) continue; const mutation = r.mode === 'mutation';
     labs.push({ skill: mutation ? 'debugging' : (t.skill as LabInfo['skill']), at: ms(r.solved_at), value: Number(r.reveal) === 0 ? 1 : Number(r.reveal) === 1 ? 0.8 : 0.5, note: `${mutation ? 'Fixed a bug in' : 'Solved'} generated challenge "${t.title}"${Number(r.reveal) ? ` (hint level ${r.reveal})` : ''}` });
   }
+  for (const e of trialEvidence(db)) labs.push({ skill: e.skill as LabInfo['skill'], value: e.value, weight: e.weight, at: ms(e.at), note: e.note });
   const diagnostic: DiagnosticInfo[] = [];
   const last = db.prepare('SELECT results_json, created_at FROM diagnostic_attempts ORDER BY id DESC LIMIT 1').get() as Row | undefined;
   if (last) for (const q of (JSON.parse(String(last.results_json)) as { perQuestion: { id: string; correct: boolean; stage: number }[] }).perQuestion) {

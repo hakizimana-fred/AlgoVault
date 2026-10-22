@@ -10,8 +10,9 @@ import { applyMutation, mutationCandidates, orderCandidates, parses, type Mutati
  */
 
 export type Distribution = 'random' | 'sorted' | 'reversed' | 'duplicates' | 'equal';
-export interface ChallengeParams { size: number; range: number; distribution: Distribution; edgeCases: boolean; stress: boolean }
-export const DEFAULT_PARAMS: ChallengeParams = { size: 12, range: 50, distribution: 'random', edgeCases: true, stress: true };
+/** stressSize: size of the large case; 0 = automatic (20 x size, at least 500), always capped by the template */
+export interface ChallengeParams { size: number; range: number; distribution: Distribution; edgeCases: boolean; stress: boolean; stressSize: number }
+export const DEFAULT_PARAMS: ChallengeParams = { size: 12, range: 50, distribution: 'random', edgeCases: true, stress: true, stressSize: 0 };
 export const DISTRIBUTIONS: Distribution[] = ['random', 'sorted', 'reversed', 'duplicates', 'equal'];
 
 export function clampParams(raw: Partial<Record<keyof ChallengeParams, unknown>> = {}): ChallengeParams {
@@ -20,6 +21,7 @@ export function clampParams(raw: Partial<Record<keyof ChallengeParams, unknown>>
     size: num(raw.size, 1, 500, DEFAULT_PARAMS.size), range: num(raw.range, 1, 1_000_000, DEFAULT_PARAMS.range),
     distribution: DISTRIBUTIONS.includes(raw.distribution as Distribution) ? (raw.distribution as Distribution) : DEFAULT_PARAMS.distribution,
     edgeCases: raw.edgeCases === undefined ? true : raw.edgeCases === true, stress: raw.stress === undefined ? true : raw.stress === true,
+    stressSize: num(raw.stressSize, 0, 1_000_000, 0),
   };
 }
 
@@ -98,7 +100,7 @@ export const TEMPLATES: Template[] = [
     starter: 'function lowerBound(nums: number[], target: number): number {\n  // index of the first element >= target, or nums.length if none\n  return -1;\n}\n',
     ref: 'function lowerBound(nums: number[], target: number): number {\n  let lo = 0;\n  let hi = nums.length;\n  while (lo < hi) {\n    const mid = lo + Math.floor((hi - lo) / 2);\n    if (nums[mid] < target) {\n      lo = mid + 1;\n    } else {\n      hi = mid;\n    }\n  }\n  return lo;\n}\n',
     edges: () => [{ name: 'empty array', input: [[], 5] }, { name: 'target below everything', input: [[2, 4, 6], 1] }, { name: 'target above everything', input: [[2, 4, 6], 9] }, { name: 'target equals first', input: [[2, 4, 6], 2] }, { name: 'target equals last', input: [[2, 4, 6], 6] }, { name: 'duplicates of the target', input: [[1, 3, 3, 3, 5], 3] }, { name: 'target between values', input: [[1, 3, 5, 7], 4] }, { name: 'single element', input: [[5], 5] }],
-    random: (r, n, p) => { const a = sortedArr(r, n, p); const t = r() < 0.5 && a.length ? a[ri(r, 0, a.length - 1)]! : ri(r, -p.range - 2, p.range + 2); return [a, t]; }, stressMax: 100000,
+    random: (r, n, p) => { const a = sortedArr(r, n, p); const t = r() < 0.5 && a.length ? a[ri(r, 0, a.length - 1)]! : ri(r, -p.range - 2, p.range + 2); return [a, t]; }, stressMax: 300000,
   },
   {
     id: 'find-pair', title: 'Find a pair with a given sum', difficulty: 'Easy', skill: 'hash-map operations',
@@ -108,7 +110,13 @@ export const TEMPLATES: Template[] = [
     starter: 'function findPair(nums: number[], target: number): number[] {\n  // return [i, j] with i !== j and nums[i] + nums[j] === target\n  return [];\n}\n',
     ref: 'function findPair(nums: number[], target: number): number[] {\n  const seen = new Map<number, number>();\n  for (let i = 0; i < nums.length; i++) {\n    const j = seen.get(target - nums[i]);\n    if (j !== undefined) {\n      return [j, i];\n    }\n    seen.set(nums[i], i);\n  }\n  return [];\n}\n',
     edges: () => [{ name: 'two elements', input: [[3, 4], 7] }, { name: 'element is its own half', input: [[3, 2, 4], 6] }, { name: 'duplicates form the pair', input: [[3, 3], 6] }, { name: 'zeros', input: [[0, 4, 0], 0] }, { name: 'negatives', input: [[-3, 4, 3, 90], 0] }],
-    random: (r, n, p) => { const a = genArray(r, Math.max(2, n), p); const i = ri(r, 0, a.length - 1); let j = ri(r, 0, a.length - 1); if (j === i) j = (i + 1) % a.length; return [a, a[i]! + a[j]!]; }, stressMax: 50000,
+    random: (r, n, p) => {
+      if (n >= 1000) { // large case with exactly one solution, at the very end, so that checking pairs in order cannot get lucky
+        const a = Array.from({ length: n - 2 }, () => 3 * ri(r, 0, 300_000) + 1); const partner = 3 * ri(r, 0, 300_000) + 1; const x = 3 * ri(r, 0, 300_000) + 2;
+        return [[...a, partner, x], partner + x];
+      }
+      const a = genArray(r, Math.max(2, n), p); const i = ri(r, 0, a.length - 1); let j = ri(r, 0, a.length - 1); if (j === i) j = (i + 1) % a.length; return [a, a[i]! + a[j]!];
+    }, stressMax: 200000,
     validate: (input, out) => { const [nums, target] = input as [number[], number]; const o = out as number[]; return Array.isArray(o) && o.length === 2 && o[0] !== o[1] && nums[o[0]!] !== undefined && nums[o[1]!] !== undefined && nums[o[0]!]! + nums[o[1]!]! === target ? true : 'invalid pair'; },
   },
   {
@@ -119,7 +127,7 @@ export const TEMPLATES: Template[] = [
     starter: 'function maxSubarray(nums: number[]): number {\n  // largest sum of a non-empty contiguous stretch\n  return 0;\n}\n',
     ref: 'function maxSubarray(nums: number[]): number {\n  let best = nums[0];\n  let cur = nums[0];\n  for (let i = 1; i < nums.length; i++) {\n    cur = Math.max(nums[i], cur + nums[i]);\n    best = Math.max(best, cur);\n  }\n  return best;\n}\n',
     edges: () => [{ name: 'single element', input: [[5]] }, { name: 'single negative', input: [[-4]] }, { name: 'all negative', input: [[-3, -1, -2]] }, { name: 'all positive', input: [[1, 2, 3]] }, { name: 'sign changes', input: [[-2, 1, -3, 4, -1, 2, 1, -5, 4]] }],
-    random: (r, n, p) => [genArray(r, Math.max(1, n), p)], stressMax: 100000,
+    random: (r, n, p) => [genArray(r, Math.max(1, n), p)], stressMax: 200000,
   },
   {
     id: 'rotate-right', title: 'Rotate to the right', difficulty: 'Easy', skill: 'array traversal',
@@ -159,7 +167,7 @@ export const TEMPLATES: Template[] = [
     starter: 'function isBalanced(s: string): boolean {\n  // true if the brackets are balanced and correctly nested\n  return false;\n}\n',
     ref: "function isBalanced(s: string): boolean {\n  const pairs: Record<string, string> = { ')': '(', ']': '[', '}': '{' };\n  const stack: string[] = [];\n  for (const ch of s) {\n    if (ch === '(' || ch === '[' || ch === '{') {\n      stack.push(ch);\n    } else {\n      if (stack.length === 0 || stack[stack.length - 1] !== pairs[ch]) return false;\n      stack.pop();\n    }\n  }\n  return stack.length === 0;\n}\n",
     edges: () => [{ name: 'empty', input: [''] }, { name: 'one opener', input: ['('] }, { name: 'one closer', input: [')'] }, { name: 'wrong kind', input: ['(]'] }, { name: 'crossed', input: ['([)]'] }, { name: 'nested', input: ['{[()]}'] }],
-    random: (r, n) => { const s = randomBrackets(r, n - (n % 2)); return [r() < 0.5 ? s : corrupt(r, s)]; }, stressMax: 50000,
+    random: (r, n) => { const s = randomBrackets(r, n - (n % 2)); return [r() < 0.5 ? s : corrupt(r, s)]; }, stressMax: 200000,
   },
   {
     id: 'range-sums', title: 'Many range sums', difficulty: 'Medium', skill: 'complexity analysis',
@@ -169,7 +177,7 @@ export const TEMPLATES: Template[] = [
     starter: 'function rangeSums(nums: number[], queries: number[][]): number[] {\n  // for each [l, r] return nums[l] + ... + nums[r]\n  return [];\n}\n',
     ref: 'function rangeSums(nums: number[], queries: number[][]): number[] {\n  const prefix: number[] = [0];\n  for (let i = 0; i < nums.length; i++) {\n    prefix.push(prefix[i] + nums[i]);\n  }\n  const out: number[] = [];\n  for (const [l, r] of queries) {\n    out.push(prefix[r + 1] - prefix[l]);\n  }\n  return out;\n}\n',
     edges: () => [{ name: 'single element', input: [[5], [[0, 0]]] }, { name: 'whole array', input: [[1, 2, 3, 4], [[0, 3]]] }, { name: 'negatives', input: [[-1, -2, 3], [[0, 1], [1, 2], [2, 2]]] }, { name: 'no queries', input: [[1, 2], []] }],
-    random: (r, n, p) => { const a = genArray(r, Math.max(1, n), p); const q = Array.from({ length: Math.max(1, n) }, () => { const l = ri(r, 0, a.length - 1); return [l, ri(r, l, a.length - 1)]; }); return [a, q]; }, stressMax: 20000,
+    random: (r, n, p) => { const a = genArray(r, Math.max(1, n), p); const q = Array.from({ length: Math.max(1, n) }, () => { const l = ri(r, 0, a.length - 1); return [l, ri(r, l, a.length - 1)]; }); return [a, q]; }, stressMax: 150000,
   },
   {
     id: 'count-ways', title: 'Ways to climb with 1, 2 or 3 steps', difficulty: 'Medium', skill: 'dynamic programming',
@@ -179,7 +187,67 @@ export const TEMPLATES: Template[] = [
     starter: 'function countWays(n: number): number {\n  // number of step sequences (1, 2 or 3 at a time) that sum to n\n  return 0;\n}\n',
     ref: 'function countWays(n: number): number {\n  const dp: number[] = new Array(n + 1).fill(0);\n  dp[0] = 1;\n  for (let i = 1; i <= n; i++) {\n    dp[i] = dp[i - 1];\n    if (i >= 2) dp[i] += dp[i - 2];\n    if (i >= 3) dp[i] += dp[i - 3];\n  }\n  return dp[n];\n}\n',
     edges: () => [{ name: 'n = 0', input: [0] }, { name: 'n = 1', input: [1] }, { name: 'n = 2', input: [2] }, { name: 'n = 3', input: [3] }, { name: 'n = 4', input: [4] }],
-    random: (r, n) => [ri(r, 0, Math.min(35, Math.max(1, n)))], stressMax: 35,
+    random: (r, n) => [n >= 30 ? Math.min(35, n) : ri(r, 0, Math.min(35, Math.max(1, n)))], stressMax: 35,
+  },
+  {
+    id: 'count-pairs', title: 'Count pairs with a given sum', difficulty: 'Medium', skill: 'hash-map operations',
+    statement: () => 'Given integers (duplicates allowed) and a target, return how many pairs of positions i < j have nums[i] + nums[j] equal to the target.',
+    fn: 'countPairs', params: [{ name: 'nums', type: 'number[]' }, { name: 'target', type: 'number' }], returns: 'number', compare: 'exact', uses: ['size', 'range', 'distribution', 'edgeCases', 'stress'],
+    properties: ['compared exactly', 'every pair of positions counts, including equal values', 'the stress case is large enough that checking all pairs times out'],
+    starter: 'function countPairs(nums: number[], target: number): number {\n  // number of index pairs i < j with nums[i] + nums[j] === target\n  return 0;\n}\n',
+    ref: 'function countPairs(nums: number[], target: number): number {\n  const seen = new Map<number, number>();\n  let count = 0;\n  for (let i = 0; i < nums.length; i++) {\n    count += seen.get(target - nums[i]) ?? 0;\n    seen.set(nums[i], (seen.get(nums[i]) ?? 0) + 1);\n  }\n  return count;\n}\n',
+    edges: () => [{ name: 'empty', input: [[], 4] }, { name: 'single element', input: [[2], 4] }, { name: 'all equal', input: [[2, 2, 2], 4] }, { name: 'no pair', input: [[1, 2, 3], 10] }, { name: 'negatives and zero', input: [[-1, 1, 0, 0], 0] }],
+    random: (r, n, p) => { const a = genArray(r, n, p); const t = a.length >= 2 && r() < 0.8 ? a[ri(r, 0, a.length - 1)]! + a[ri(r, 0, a.length - 1)]! : ri(r, -p.range, p.range); return [a, t]; }, stressMax: 100000,
+  },
+  {
+    id: 'count-occurrences', title: 'Count occurrences in sorted data', difficulty: 'Medium', skill: 'binary search boundaries',
+    statement: () => 'Given integers in non-decreasing order and a target, return how many times the target occurs. Aim for O(log n).',
+    fn: 'countOccurrences', params: [{ name: 'nums', type: 'number[]' }, { name: 'target', type: 'number' }], returns: 'number', compare: 'exact', uses: ['size', 'range', 'distribution', 'edgeCases', 'stress'],
+    properties: ['compared exactly', 'targets that are absent, first, last and repeated are generated'],
+    starter: 'function countOccurrences(nums: number[], target: number): number {\n  // how many elements equal target (nums is sorted)\n  return 0;\n}\n',
+    ref: 'function countOccurrences(nums: number[], target: number): number {\n  const lower = (x: number): number => {\n    let lo = 0;\n    let hi = nums.length;\n    while (lo < hi) {\n      const mid = lo + Math.floor((hi - lo) / 2);\n      if (nums[mid] < x) {\n        lo = mid + 1;\n      } else {\n        hi = mid;\n      }\n    }\n    return lo;\n  };\n  return lower(target + 1) - lower(target);\n}\n',
+    edges: () => [{ name: 'empty', input: [[], 3] }, { name: 'absent', input: [[1, 2, 4], 3] }, { name: 'one occurrence', input: [[1, 2, 4], 2] }, { name: 'all equal the target', input: [[5, 5, 5], 5] }, { name: 'at the start and end', input: [[1, 1, 2, 3, 3], 3] }],
+    random: (r, n, p) => { const a = sortedArr(r, n, { ...p, range: Math.min(p.range, Math.max(3, Math.floor(n / 3))) }); const t = r() < 0.7 && a.length ? a[ri(r, 0, a.length - 1)]! : ri(r, -p.range - 1, p.range + 1); return [a, t]; }, stressMax: 300000,
+  },
+  {
+    id: 'count-ways-set', title: 'Ways to reach a total with allowed steps', difficulty: 'Medium', skill: 'dynamic programming',
+    statement: () => 'You may take steps of the sizes listed in steps (any number of times, in any order). Return the number of different sequences of steps that add up to exactly n (n = 0 has one way: no steps).',
+    fn: 'countWaysSet', params: [{ name: 'n', type: 'number' }, { name: 'steps', type: 'number[]' }], returns: 'number', compare: 'exact', uses: ['size', 'edgeCases'],
+    properties: ['compared exactly', 'the order of steps matters (1+2 and 2+1 are different)', 'n is limited so answers stay exact'],
+    starter: 'function countWaysSet(n: number, steps: number[]): number {\n  // number of ordered sequences of allowed steps that sum to n\n  return 0;\n}\n',
+    ref: 'function countWaysSet(n: number, steps: number[]): number {\n  const dp: number[] = new Array(n + 1).fill(0);\n  dp[0] = 1;\n  for (let i = 1; i <= n; i++) {\n    for (const s of steps) {\n      if (i >= s) dp[i] += dp[i - s];\n    }\n  }\n  return dp[n];\n}\n',
+    edges: () => [{ name: 'n = 0', input: [0, [1, 2]] }, { name: 'one step size', input: [6, [2]] }, { name: 'unreachable', input: [5, [2, 4]] }, { name: 'steps 1 and 2', input: [4, [1, 2]] }, { name: 'larger steps than n', input: [3, [4, 5]] }],
+    random: (r, n) => { const k = ri(r, 1, 3); const steps = [...new Set(Array.from({ length: k }, () => ri(r, 1, 5)))]; return [n >= 25 ? 25 : ri(r, 0, Math.min(25, Math.max(2, n))), steps]; }, stressMax: 25,
+  },
+  {
+    id: 'max-product', title: 'Best product of a contiguous stretch', difficulty: 'Medium', skill: 'dynamic programming',
+    statement: () => 'Given a non-empty list of small integers (negative, zero and positive), return the largest product of any contiguous, non-empty stretch.',
+    fn: 'maxProduct', params: [{ name: 'nums', type: 'number[]' }], returns: 'number', compare: 'exact', uses: ['size', 'edgeCases', 'stress'],
+    properties: ['compared exactly', 'two negatives make a positive; zeros reset a stretch', 'values are small (random cases use −2…2) and lengths are at most 25, so products stay exact'],
+    starter: 'function maxProduct(nums: number[]): number {\n  // largest product of a non-empty contiguous stretch\n  return 0;\n}\n',
+    ref: 'function maxProduct(nums: number[]): number {\n  let best = nums[0];\n  let hi = nums[0];\n  let lo = nums[0];\n  for (let i = 1; i < nums.length; i++) {\n    const a = hi * nums[i];\n    const b = lo * nums[i];\n    hi = Math.max(nums[i], a, b);\n    lo = Math.min(nums[i], a, b);\n    best = Math.max(best, hi);\n  }\n  return best;\n}\n',
+    edges: () => [{ name: 'single positive', input: [[3]] }, { name: 'single negative', input: [[-2]] }, { name: 'zero in the middle', input: [[2, 3, 0, 4]] }, { name: 'two negatives', input: [[-2, 3, -4]] }, { name: 'negative then zero', input: [[-2, 0, -1]] }],
+    random: (r, n) => [Array.from({ length: Math.max(1, Math.min(25, n)) }, () => ri(r, -2, 2))], stressMax: 25,
+  },
+  {
+    id: 'min-add-valid', title: 'Fewest parentheses to add', difficulty: 'Easy', skill: 'edge-case reasoning',
+    statement: () => 'The text contains only ( and ). Return the smallest number of parentheses you must insert (anywhere) so that the text becomes balanced.',
+    fn: 'minAddToValid', params: [{ name: 's', type: 'string' }], returns: 'number', compare: 'exact', uses: ['size', 'edgeCases', 'stress'],
+    properties: ['compared exactly', 'unmatched closers and unmatched openers both count', 'the empty string needs 0'],
+    starter: 'function minAddToValid(s: string): number {\n  // smallest number of parentheses to insert to balance s\n  return 0;\n}\n',
+    ref: "function minAddToValid(s: string): number {\n  let open = 0;\n  let added = 0;\n  for (const ch of s) {\n    if (ch === '(') {\n      open++;\n    } else if (open > 0) {\n      open--;\n    } else {\n      added++;\n    }\n  }\n  return added + open;\n}\n",
+    edges: () => [{ name: 'empty', input: [''] }, { name: 'one opener', input: ['('] }, { name: 'one closer', input: [')'] }, { name: 'balanced', input: ['()()'] }, { name: 'closer first', input: ['))(('] }, { name: 'all openers', input: ['((('] }],
+    random: (r, n) => [Array.from({ length: n }, () => (r() < 0.5 ? '(' : ')')).join('')], stressMax: 100000,
+  },
+  {
+    id: 'subarray-sum-k', title: 'Count stretches with a given sum', difficulty: 'Medium', skill: 'complexity analysis',
+    statement: () => 'Given integers (possibly negative) and a number k, return how many contiguous, non-empty stretches of the list add up to exactly k.',
+    fn: 'subarraySum', params: [{ name: 'nums', type: 'number[]' }, { name: 'k', type: 'number' }], returns: 'number', compare: 'exact', uses: ['size', 'range', 'distribution', 'edgeCases', 'stress'],
+    properties: ['compared exactly', 'negative values rule out a simple sliding window', 'overlapping stretches are all counted'],
+    starter: 'function subarraySum(nums: number[], k: number): number {\n  // number of contiguous stretches whose sum equals k\n  return 0;\n}\n',
+    ref: 'function subarraySum(nums: number[], k: number): number {\n  const counts = new Map<number, number>();\n  counts.set(0, 1);\n  let sum = 0;\n  let total = 0;\n  for (const x of nums) {\n    sum += x;\n    total += counts.get(sum - k) ?? 0;\n    counts.set(sum, (counts.get(sum) ?? 0) + 1);\n  }\n  return total;\n}\n',
+    edges: () => [{ name: 'empty', input: [[], 0] }, { name: 'single match', input: [[3], 3] }, { name: 'overlapping', input: [[1, 1, 1], 2] }, { name: 'zero-sum stretches', input: [[1, -1, 0], 0] }, { name: 'no match', input: [[1, 2], 7] }],
+    random: (r, n, p) => { const a = genArray(r, n, { ...p, range: Math.min(p.range, 5) }); const k = a.length && r() < 0.8 ? a.slice(0, ri(r, 1, Math.min(3, a.length))).reduce((x, y) => x + y, 0) : ri(r, -5, 5); return [a, k]; }, stressMax: 30000,
   },
 ];
 
@@ -198,7 +266,7 @@ export function buildSuite(t: Template, seed: number, p: ChallengeParams): Suite
   if (p.edgeCases) cases.push(...t.edges(p));
   for (let i = 0; i < 3; i++) cases.push({ name: `small ${i + 1}`, input: t.random(r, ri(r, 2, 6), p) });
   for (let i = 0; i < 3; i++) cases.push({ name: `medium ${i + 1} (size ${p.size})`, input: t.random(r, p.size, p) });
-  if (p.stress) { const n = Math.min(t.stressMax, Math.max(p.size * 20, 500)); cases.push({ name: `stress (size ${n})`, input: t.random(r, n, p) }); }
+  if (p.stress) { const n = Math.min(t.stressMax, p.stressSize > 0 ? p.stressSize : Math.max(p.size * 20, 500)); cases.push({ name: `stress (size ${n})`, input: t.random(r, n, p) }); }
   const f = refFn(t);
   const tests = cases.map((c): TestCase => ({ name: c.name, input: clone(c.input), expected: f(...clone(c.input)) }));
   return { tests, names: cases.map((c) => c.name), spec: specOf(t) };

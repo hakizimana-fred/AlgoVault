@@ -9,7 +9,7 @@ const body = (over: Record<string, unknown> = {}) => ({ template: 'lower-bound',
 
 describe('challenge API', () => {
   it('lists templates and generates a labelled challenge without leaking the reference solution', async () => {
-    const list = (await t.api('GET', '/api/challenges/templates')).json; expect(list.length).toBe(10); expect(list[0].properties.length).toBeGreaterThan(0);
+    const list = (await t.api('GET', '/api/challenges/templates')).json; expect(list.length).toBe(16); expect(list[0].properties.length).toBeGreaterThan(0);
     const g = (await t.api('POST', '/api/challenges/generate', body())).json;
     expect(g.label).toContain('not a LeetCode problem'); expect(g.code).toContain('lowerBound'); expect(g.examples).toHaveLength(3); expect(g.totalTests).toBeGreaterThan(8);
     expect(JSON.stringify(g)).not.toContain('Math.floor((hi - lo) / 2)'); // the reference implementation is never sent

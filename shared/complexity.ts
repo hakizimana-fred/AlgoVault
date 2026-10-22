@@ -51,3 +51,26 @@ export const CLASSES = [
 export const CHOICES = CLASSES.map((c) => c.name);
 
 export interface ExerciseView { id: string; kind: 'time' | 'space' | 'amortized' | 'worst-case'; question: string; code: string; choices: string[] }
+
+/**
+ * Normalises a learner's complexity statement ("O(n log n)", "n*log(n)", "O(n²)", "O(n + q)") to a canonical key so it
+ * can be compared with the expected answer: "n", "nlogn", "n^2", "logn", "1", "n+q", "2^n".
+ */
+export function normalizeBigO(raw: string): string {
+  let s = raw.toLowerCase().trim();
+  const m = /o\s*\(([^]*)\)/.exec(s); if (m) s = m[1]!;
+  s = s.replace(/²/g, '^2').replace(/³/g, '^3').replace(/ⁿ/g, 'n').replace(/[·×*⋅]/g, '').replace(/\s+/g, '');
+  s = s.replace(/log(?:2|₂)?\(?([a-z])\)?/g, 'log$1').replace(/lg\(?([a-z])\)?/g, 'log$1').replace(/\^\{?(\d)\}?/g, '^$1');
+  if (/^([a-z])\1$/.test(s)) s = `${s[0]}^2`; // "nn" (n·n)
+  else if (/^[a-z]\d$/.test(s)) s = `${s[0]}^${s[1]}`; // "n2"
+  return s;
+}
+
+export type ComplexityVerdict = 'optimal' | 'valid-alternative' | 'mismatch' | 'missing';
+export function judgeComplexity(claim: string, optimal: string[], alsoValid: string[] = []): ComplexityVerdict {
+  if (!claim.trim()) return 'missing';
+  const k = normalizeBigO(claim);
+  if (optimal.map(normalizeBigO).includes(k)) return 'optimal';
+  if (alsoValid.map(normalizeBigO).includes(k)) return 'valid-alternative';
+  return 'mismatch';
+}

@@ -22,6 +22,7 @@ import { QUESTION_VIEWS, gradeDiagnostic } from './learn/diagnostic.ts';
 import { loadAttempts, patternStats, pickNext, recommendedMode, recordAnswer } from './learn/patterns.ts';
 import { ITEMS, MODES, PATTERNS, guidedOptions, type ModeId } from '../shared/patterns.ts';
 import { buildJournal, compareSubmissions, listKb, saveExplanation, searchKb } from './learn/journal.ts';
+import * as trials from './learn/trials.ts';
 import * as chal from './learn/challenge-api.ts';
 import { exerciseViews, findExercise } from './learn/complexity-exercises.ts';
 import { coachFor, referenceFor } from '../shared/coach.ts';
@@ -294,6 +295,14 @@ export function createApp(opts: AppOptions): Server {
     if (path === '/api/challenges/draft' && m === 'GET') return send(res, 200, chal.getDraft(db, String(url.searchParams.get('key') ?? '')));
     if (path === '/api/challenges/draft' && m === 'PUT') { const b = (await readBody(req, 300_000)) as { key?: string; code?: string }; chal.putDraft(db, String(b.key ?? ''), String(b.code ?? '')); return send(res, 200, { ok: true }); }
     if (path === '/api/challenges/progress' && m === 'GET') return send(res, 200, db.prepare('SELECT template, mode, COUNT(*) AS solved FROM challenge_state WHERE solved_at IS NOT NULL GROUP BY template, mode').all());
+
+    if (path === '/api/trials' && m === 'GET') return send(res, 200, trials.listTrials(db));
+    if (path === '/api/trials' && m === 'POST') return send(res, 200, trials.trialView(db, trials.startTrial(db).id));
+    if ((g = /^\/api\/trials\/(\d+)$/.exec(path)) && m === 'GET') return send(res, 200, trials.trialView(db, asInt(g[1])));
+    if ((g = /^\/api\/trials\/(\d+)\/answer$/.exec(path)) && m === 'POST') { const b = (await readBody(req, 60_000)) as Record<string, unknown>; return send(res, 200, await limiter.run(() => trials.answer(db, asInt(g![1]), b))); }
+    if ((g = /^\/api\/trials\/(\d+)\/code$/.exec(path)) && m === 'PUT') { const b = (await readBody(req, 300_000)) as { code?: string }; trials.setCode(db, asInt(g[1]), String(b.code ?? '')); return send(res, 200, { ok: true }); }
+    if ((g = /^\/api\/trials\/(\d+)\/run$/.exec(path)) && m === 'POST') { const b = (await readBody(req, 300_000)) as Record<string, unknown>; return send(res, 200, await limiter.run(() => trials.runCode(db, asInt(g![1]), String(b.code ?? ''), asLang(b.language ?? 'typescript'), { perTestMs: getSettings(db).limits.perTestMs }))); }
+    if ((g = /^\/api\/trials\/(\d+)\/abandon$/.exec(path)) && m === 'POST') { trials.abandonTrial(db, asInt(g[1])); return send(res, 200, { ok: true }); }
     if (path === '/api/learn-events' && m === 'POST') {
       const b = (await readBody(req, 2000)) as { kind?: string; problemId?: number; detail?: unknown };
       if (!['finding_hint', 'finding_detail'].includes(String(b.kind))) throw new HttpError(400, 'unknown event kind');

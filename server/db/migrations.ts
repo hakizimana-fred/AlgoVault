@@ -229,4 +229,19 @@ CREATE TABLE challenge_drafts (
 );
 `,
   },
+  {
+    version: 10,
+    sql: `
+CREATE TABLE trials (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  trial_id TEXT NOT NULL,              -- which authored trial (hidden from the learner until it is over)
+  seed INTEGER NOT NULL,
+  stage TEXT NOT NULL,                 -- understand | constraints | approach | implement | complexity | justify | variation | done | abandoned
+  data_json TEXT NOT NULL,             -- answers (locked once submitted), code, run records, stage times
+  feedback_json TEXT,                  -- per-dimension feedback; there is no overall score
+  created_at TEXT NOT NULL,
+  finished_at TEXT
+);
+`,
+  },
 ];
