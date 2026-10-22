@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { traceTest } from '../server/trace/run.ts';
 import { instrument } from '../server/trace/instrument.ts';
 import { getContent } from '../server/core/catalog.ts';
+import type { ProblemSpec } from '../shared/types.ts';
 
 const TWO_SUM = `function twoSum(nums: number[], target: number): number[] {
   const seen = new Map<number, number>();
@@ -34,7 +35,7 @@ describe('execution tracer', () => {
 
   it('traces recursion with a call depth', async () => {
     const code = `function fib(n: number): number { if (n < 2) return n; return fib(n - 1) + fib(n - 2); }`;
-    const spec = { kind: 'function', fn: 'fib', params: [{ name: 'n', type: 'number' }], returns: { type: 'number' }, compare: 'exact' } as const;
+    const spec: ProblemSpec = { kind: 'function', fn: 'fib', params: [{ name: 'n', type: 'number' }], returns: { type: 'number' }, compare: 'exact' };
     const r = await traceTest({ code, spec, test: { input: [4], expected: 3 } });
     expect(r.status).toBe('passed');
     const calls = r.events.filter((e) => e.k === 'call');

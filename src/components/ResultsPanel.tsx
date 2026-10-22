@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import type { RunResult, TestResult } from '../../shared/types.ts';
+import type { Finding, RunResult, TestResult } from '../../shared/types.ts';
+import { Findings } from './Findings.tsx';
 import { fmtMs, type ProblemSummary } from '../lib/api.ts';
 
 export const fmtVal = (v: unknown, max = 2000): string => {
@@ -52,7 +53,7 @@ function Field({ label, value, tone }: { label: string; value: string; tone?: 'b
   );
 }
 
-export function ResultsPanel({ result, running, problem, kind, testsAreLocal }: { result: RunResult | null; running: 'run' | 'submit' | null; problem: ProblemSummary; kind: 'run' | 'submit' | null; testsAreLocal: number }) {
+export function ResultsPanel({ result, running, problem, kind, testsAreLocal, findings = [] }: { result: RunResult | null; running: 'run' | 'submit' | null; problem: ProblemSummary; kind: 'run' | 'submit' | null; testsAreLocal: number; findings?: Finding[] }) {
   if (running) return <div className="p-3 text-muted" role="status">{running === 'submit' ? 'Submitting' : 'Running'} in sandbox…</div>;
   if (!result) {
     return (
@@ -91,6 +92,7 @@ export function ResultsPanel({ result, running, problem, kind, testsAreLocal }: 
         </section>
       )}
       {warns.length > 0 && <p className="border-b border-line p-3 text-warn">{warns.length} type-checker warning(s)</p>}
+      <Findings key={`${result.wallMs}-${findings.map((f) => f.rule).join()}`} findings={findings} problemId={problem.id} />
       <ul>{result.results.map((r) => <Row key={`${r.index}-${r.status}`} r={r} defaultOpen={r.index === firstBad || result.results.length === 1} />)}</ul>
       {result.stdout && <div className="p-3"><Field label="Process output" value={result.stdout} /></div>}
       <p className="p-3 text-[11px] text-muted">Isolation: {result.isolation}</p>

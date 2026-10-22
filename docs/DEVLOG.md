@@ -55,6 +55,16 @@ Limits of this claim: it is practice-code isolation, not a multi-tenant hardened
 
 Bugs found and fixed while verifying (selection): TypeScript 7 lacked the JS API (pinned 6); `alwaysStrict:false` rejected as deprecated; Monaco 0.57 moved the TS API and worker paths; my `.grid` CSS class collided with Tailwind's and broke every table (found in a screenshot); a stale server held the port and masked new content.
 
+## Milestone 2 (2026-10-22): tracer, Detective, Coach
+Implemented and verified (tests: 281 passing, strict `tsc` clean; UI exercised in Chrome against a scratch data dir):
+- **Execution tracer** (`server/trace/`, harness trace mode, `shared/trace.ts`, `src/components/TracePanel.tsx`): the learner's TypeScript is rewritten as an AST transform (probes before each statement, function enter/return/exit), run in the same bubblewrap sandbox, and the recorded steps (variable snapshots incl. arrays, Map, Set, objects, call stack, return values) drive a step/back/play/speed/scrub viewer. Caps: 3000 events / 3 MB; truncation is shown. Marked "real execution trace". Infinite loops yield a partial trace.
+- **Wrong Answer Detective** (`server/learn/detective.ts`): deterministic rules over test data, error text and the learner's AST; each finding has confidence certain/likely/possible and is revealed symptom -> hint -> detail. Infrastructure failures are labelled "not your code". Findings are stored per submission (`submission_findings`) for the future weakness analyzer.
+- **Coach** (`shared/coach.ts`, `server/learn/store.ts`): 10 decomposition steps, 4 assistance levels that can only be raised one at a time (server-enforced, logged, marks later solves as hint-assisted), 15 general pattern guides (labelled as not problem-specific), authored guides for 10 problems (1, 3, 20, 56, 70, 104, 121, 200, 206, 704). Reference answers unlock only after the learner writes their own; no authored text -> the UI says so. No full solution is provided.
+- Migration v3 (`coach_progress`, `submission_findings`, `learn_events`); included in export/restore.
+Known limits: Detective line numbers from runtime errors are approximate when types span lines; typical-limit text in guides is from memory (labelled unverified); only array/Map/Set/linked-list/tree/2D-grid renderers exist, no graph/heap drawings yet.
+Not started: Data Structure playground, Complexity Lab, pattern trainer, DP lab, spaced-repetition concept mastery, challenge generator/mutations, thinking recorder, Wizard Trials, Academy, optional local AI, Tauri shell (still blocked: no Rust/webkit/sudo).
+Next: Complexity Lab + Data Structure playground, then skill model/weakness analyzer using `submission_findings`/`learn_events`.
+
 ## Next steps
 1. **Tauri 2 shell**: `sudo apt install libwebkit2gtk-4.1-dev build-essential libssl-dev librsvg2-dev`, install Rust via rustup, `pnpm add -D @tauri-apps/cli`, add `src-tauri` that launches the bundled Node service as a sidecar and loads `http://127.0.0.1:4873` (CSP already allows only self). Needs ~3 GB of free disk; this machine has little.
 2. Verify the catalog against an authorized index; flip entries to `verified`.

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { diagnose } from '../server/learn/detective.ts';
 import { runTests } from '../server/exec/run.ts';
 import { getContent } from '../server/core/catalog.ts';
-import type { RunResult, TestResult } from '../shared/types.ts';
+import type { ProblemSpec, RunResult, TestResult } from '../shared/types.ts';
 
 async function diagnoseProblem(id: number, code: string, limits?: { perTestMs: number }) {
   const c = getContent(id)!;
@@ -65,7 +65,7 @@ describe('Wrong Answer Detective (end to end through the sandbox)', () => {
 const T = (index: number, input: unknown, expected: unknown, actual: unknown, status: TestResult['status'] = 'failed'): TestResult => ({ index, status, input, expected, actual });
 const mkRun = (results: TestResult[], status: RunResult['status'] = 'WRONG_ANSWER'): Pick<RunResult, 'status' | 'results' | 'message' | 'diagnostics' | 'passed' | 'total'> =>
   ({ status, results, diagnostics: [], passed: results.filter((r) => r.status === 'passed').length, total: results.length });
-const spec = { kind: 'function', fn: 'f', params: [], returns: { type: 'number' }, compare: 'exact' } as const;
+const spec: ProblemSpec = { kind: 'function', fn: 'f', params: [], returns: { type: 'number' }, compare: 'exact' };
 
 describe('Detective rules on controlled evidence', () => {
   it('constant off-by-one in numeric answers', () => {

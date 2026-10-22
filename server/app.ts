@@ -2,7 +2,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, normalize } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
-import type { Language, RunResult, TestCase } from '../shared/types.ts';
+import type { Finding, Language, RunResult, TestCase } from '../shared/types.ts';
 import { CATALOG } from '../catalog/problems.ts';
 import { autoBackupIfDue, exportAll, exportSolutionsMarkdown, restoreAll } from './core/backup.ts';
 import { getContent, loadContent } from './core/catalog.ts';
@@ -13,6 +13,10 @@ import { localDate, type Rating } from './core/scheduler.ts';
 import { getSettings, saveSettings, schedulerConfig, type Settings } from './core/settings.ts';
 import { backupDir, createBackup, dataDir, listBackups, pruneBackups } from './db/db.ts';
 import { runTests } from './exec/run.ts';
+import { traceTest } from './trace/run.ts';
+import { diagnose } from './learn/detective.ts';
+import * as ls from './learn/store.ts';
+import { coachFor, referenceFor } from '../shared/coach.ts';
 import ts from 'typescript';
 import { detectIsolation, isolationLabel } from './exec/sandbox.ts';
 
@@ -68,7 +72,7 @@ export function createApp(opts: AppOptions): Server {
 
   const problemOr404 = (id: number) => { const p = pg.getProblemRow(db, id); if (!p) throw new HttpError(404, `Unknown problem ${id}`); return p; };
 
-  async function execute(id: number, body: Record<string, unknown>, kind: 'run' | 'submit'): Promise<{ result: RunResult; submissionId: number; review?: unknown }> {
+  async function execute(id: number, body: Record<string, unknown>, kind: 'run' | 'submit'): Promise<{ result: RunResult; submissionId: number; review?: unknown; findings: Finding[] }> {
     problemOr404(id);
     const content = getContent(id);
     if (!content) throw new HttpError(409, 'This problem has no local test suite yet.');
@@ -95,14 +99,18 @@ export function createApp(opts: AppOptions): Server {
       const idx = (body.indices as number[]).filter((i) => Number.isInteger(i) && content.tests[i]);
       result.results.forEach((r, k) => { r.index = idx[k]!; });
     }
-    const usedHints = body.usedHints === true;
+    const coachLevel = ls.getCoachProgress(db, id).maxLevel;
+    const usedHints = body.usedHints === true || coachLevel > 0;
     const submissionId = pg.recordSubmission(db, { problemId: id, kind, mode, language, code, usedHints, result });
     let review: unknown;
     if (kind === 'submit' && result.status === 'ACCEPTED' && mode === 'practice') {
       pg.ensureReviewScheduled(db, id, schedulerConfig(settings));
       review = pg.getReview(db, id);
     }
-    return { result, submissionId, review };
+    // Diagnose only real test outcomes on the problem's own suite; custom-input runs have no expected values.
+    const findings = Array.isArray(body.custom) ? [] : diagnose({ code, spec: content.spec, run: result });
+    if (findings.length) ls.saveFindings(db, submissionId, findings);
+    return { result, submissionId, review, findings };
   }
 
   async function route(req: IncomingMessage, res: ServerResponse, url: URL): Promise<void> {
@@ -139,6 +147,49 @@ export function createApp(opts: AppOptions): Server {
     if ((g = /^\/api\/problems\/(\d+)\/(run|submit)$/.exec(path)) && m === 'POST') {
       const id = asInt(g[1]); const b = (await readBody(req, 400_000)) as Record<string, unknown>;
       return send(res, 200, await execute(id, b, g[2] as 'run' | 'submit'));
+    }
+
+    if ((g = /^\/api\/problems\/(\d+)\/trace$/.exec(path)) && m === 'POST') {
+      const id = asInt(g[1]); problemOr404(id); const content = getContent(id);
+      if (!content) throw new HttpError(409, 'This problem has no local test suite yet.');
+      const b = (await readBody(req, 400_000)) as Record<string, unknown>;
+      const code = String(b.code ?? '');
+      if (code.length > 200_000) throw new HttpError(413, 'Source code too large');
+      let test: TestCase;
+      if (b.custom !== undefined) test = { name: 'Custom input', input: b.custom, expected: null, noExpected: true };
+      else { const i = Number(b.index ?? 0); const t = content.tests[i]; if (!Number.isInteger(i) || !t) throw new HttpError(400, 'No such test index'); test = t; }
+      const result = await limiter.run(() => traceTest({ code, spec: content.spec, test, limits: getSettings(db).limits }));
+      return send(res, 200, result);
+    }
+    if ((g = /^\/api\/problems\/(\d+)\/coach$/.exec(path)) && m === 'GET') {
+      const id = asInt(g[1]); const row = problemOr404(id); const content = getContent(id);
+      const progress = ls.getCoachProgress(db, id);
+      const asked = Number(url.searchParams.get('level') ?? progress.maxLevel);
+      const level = Math.max(0, Math.min(progress.maxLevel, Number.isInteger(asked) ? asked : 0));
+      const coach = coachFor(id, row.patterns, content?.hints ?? [], level);
+      const references = Object.fromEntries(progress.revealed.map((st) => [st, referenceFor(id, st)]));
+      return send(res, 200, { ...coach, level, maxLevel: progress.maxLevel, answers: progress.answers, revealed: progress.revealed, references });
+    }
+    if ((g = /^\/api\/problems\/(\d+)\/coach\/level$/.exec(path)) && m === 'POST') {
+      const id = asInt(g[1]); problemOr404(id); const b = (await readBody(req, 1000)) as { level?: number };
+      return send(res, 200, ls.raiseLevel(db, id, Number(b.level)));
+    }
+    if ((g = /^\/api\/problems\/(\d+)\/coach\/answer$/.exec(path)) && m === 'PUT') {
+      const id = asInt(g[1]); problemOr404(id); const b = (await readBody(req, 20_000)) as { step?: string; answer?: string };
+      return send(res, 200, ls.saveAnswer(db, id, String(b.step ?? ''), String(b.answer ?? '')));
+    }
+    if ((g = /^\/api\/problems\/(\d+)\/coach\/reveal$/.exec(path)) && m === 'POST') {
+      const id = asInt(g[1]); problemOr404(id); const b = (await readBody(req, 1000)) as { step?: string };
+      const step = String(b.step ?? ''); const ref = referenceFor(id, step);
+      if (!ref) throw new HttpError(404, 'There is no authored reference answer for this step of this problem.');
+      ls.markRevealed(db, id, step);
+      return send(res, 200, { step, reference: ref });
+    }
+    if (path === '/api/learn-events' && m === 'POST') {
+      const b = (await readBody(req, 2000)) as { kind?: string; problemId?: number; detail?: unknown };
+      if (!['finding_hint', 'finding_detail'].includes(String(b.kind))) throw new HttpError(400, 'unknown event kind');
+      ls.logEvent(db, String(b.kind), Number.isInteger(b.problemId) ? Number(b.problemId) : null, b.detail ?? null);
+      return send(res, 200, { ok: true });
     }
     if ((g = /^\/api\/problems\/(\d+)\/submissions$/.exec(path)) && m === 'GET') {
       const id = asInt(g[1]); problemOr404(id);

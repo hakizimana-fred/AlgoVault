@@ -1,4 +1,6 @@
-import type { Diagnostic, Language, RunResult } from '../../shared/types.ts';
+import type { Diagnostic, Finding, Language, RunResult } from '../../shared/types.ts';
+import type { TraceResult } from '../../shared/trace.ts';
+import type { CoachStepView } from '../../shared/coach.ts';
 
 export interface ProblemSummary {
   id: number; title: string; slug: string; url: string; difficulty: 'Easy' | 'Medium' | 'Hard'; topic: string; patterns: string[]; metadata: string; premium: boolean;
@@ -33,6 +35,11 @@ export interface Dashboard {
 }
 export interface Status { app: string; version: string; dataDir: string; dbPath: string; backupDir: string; isolation: string; isolated: boolean; node: string; notice: string | null; problemsWithTests: number; today: string }
 
+export interface CoachView {
+  steps: CoachStepView[]; hasAuthoredGuide: boolean; level: number; maxLevel: number; answers: Record<string, string>; revealed: string[]; references: Record<string, string>;
+  templates: { id: string; name: string; recognize: string[]; whenUseful: string; whyItWorks: string; pitfalls: string[]; complexity: string }[];
+}
+
 export class ApiError extends Error { status: number; constructor(status: number, message: string) { super(message); this.status = status; } }
 
 async function call<T>(method: string, path: string, body?: unknown, extra: RequestInit = {}): Promise<T> {
@@ -55,9 +62,15 @@ export const api = {
   saveDraft: (id: number, language: Language, mode: string, code: string, keepalive = false) =>
     call<{ savedAt: string }>('PUT', `/api/problems/${id}/draft`, { language, mode, code }, { keepalive }),
   run: (id: number, body: { language: Language; code: string; mode: string; indices?: number[]; custom?: { input: unknown }[]; usedHints?: boolean }) =>
-    call<{ result: RunResult; submissionId: number }>('POST', `/api/problems/${id}/run`, body),
+    call<{ result: RunResult; submissionId: number; findings: Finding[] }>('POST', `/api/problems/${id}/run`, body),
   submit: (id: number, body: { language: Language; code: string; mode: string; usedHints: boolean }) =>
-    call<{ result: RunResult; submissionId: number; review?: ReviewRow }>('POST', `/api/problems/${id}/submit`, body),
+    call<{ result: RunResult; submissionId: number; review?: ReviewRow; findings: Finding[] }>('POST', `/api/problems/${id}/submit`, body),
+  trace: (id: number, body: { code: string; index?: number; custom?: unknown }) => call<TraceResult>('POST', `/api/problems/${id}/trace`, body),
+  coach: (id: number, level?: number) => call<CoachView>('GET', `/api/problems/${id}/coach${level === undefined ? '' : `?level=${level}`}`),
+  coachLevel: (id: number, level: number) => call<unknown>('POST', `/api/problems/${id}/coach/level`, { level }),
+  coachAnswer: (id: number, step: string, answer: string) => call<unknown>('PUT', `/api/problems/${id}/coach/answer`, { step, answer }),
+  coachReveal: (id: number, step: string) => call<{ step: string; reference: string }>('POST', `/api/problems/${id}/coach/reveal`, { step }),
+  learnEvent: (kind: 'finding_hint' | 'finding_detail', problemId: number, detail?: unknown) => call<unknown>('POST', '/api/learn-events', { kind, problemId, detail }),
   submissions: (id: number, mode?: string) => call<SubmissionSummary[]>('GET', `/api/problems/${id}/submissions${mode ? `?mode=${mode}` : ''}`),
   submission: (id: number) => call<SubmissionDetail>('GET', `/api/submissions/${id}`),
   saveNotes: (id: number, notes: Partial<Notes>) => call<Notes>('PUT', `/api/problems/${id}/notes`, notes),

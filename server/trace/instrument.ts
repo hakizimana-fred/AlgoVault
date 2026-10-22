@@ -85,12 +85,13 @@ export function instrumentTransformer(sf: ts.SourceFile): ts.TransformerFactory<
       }
       if (isFunctionLike(node) && node.body) {
         const fn = node;
+        const fnBody = node.body;
         const names = [...new Set(fn.parameters.flatMap((p) => { const o: string[] = []; bindingNames(p.name, o); return o; }))];
         const line = lineOf(fn);
         const visitedParams = fn.parameters; // parameters are not rewritten
         let bodyStatements: readonly ts.Statement[];
-        if (ts.isBlock(fn.body)) bodyStatements = (ts.visitNode(fn.body, visit) as ts.Block).statements;
-        else bodyStatements = [f.createReturnStatement(call('__ret', [ts.visitNode(fn.body, visit) as ts.Expression, num(lineOf(fn.body)), scopeExpr(visibleNames(fn.body))]))];
+        if (ts.isBlock(fnBody)) bodyStatements = (ts.visitNode(fnBody, visit) as ts.Block).statements;
+        else bodyStatements = [f.createReturnStatement(call('__ret', [ts.visitNode(fnBody, visit) as ts.Expression, num(lineOf(fnBody)), scopeExpr(visibleNames(fnBody))]))];
         const enter = f.createExpressionStatement(call('__enter', [f.createStringLiteral(nameOf(fn)), num(line), scopeExpr(names)]));
         const guarded = f.createTryStatement(f.createBlock([...bodyStatements], true), undefined, f.createBlock([f.createExpressionStatement(call('__exit', []))], true));
         const newBody = f.createBlock([enter, guarded], true);

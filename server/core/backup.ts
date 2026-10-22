@@ -5,7 +5,7 @@ import { getSettings } from './settings.ts';
 import { HttpError } from './progress.ts';
 
 /** Tables holding user data (the problem catalog is re-seeded from the app bundle). */
-export const USER_TABLES = ['problem_state', 'drafts', 'submissions', 'notes', 'reviews', 'review_log', 'statements', 'settings'] as const;
+export const USER_TABLES = ['problem_state', 'drafts', 'submissions', 'notes', 'reviews', 'review_log', 'statements', 'settings', 'coach_progress', 'submission_findings', 'learn_events'] as const;
 const FORMAT = 'algovault-export';
 
 export interface ExportFile { format: typeof FORMAT; version: 1; exportedAt: string; schemaVersion: number; tables: Record<string, Record<string, unknown>[]> }
@@ -40,7 +40,7 @@ export function restoreAll(db: DatabaseSync, data: unknown): { safetyBackup: str
   db.exec('BEGIN IMMEDIATE');
   try {
     for (const t of USER_TABLES) db.exec(`DELETE FROM ${t}`);
-    db.exec("DELETE FROM sqlite_sequence WHERE name IN ('submissions','review_log')");
+    db.exec("DELETE FROM sqlite_sequence WHERE name IN ('submissions','review_log','learn_events')");
     for (const t of USER_TABLES) {
       const allowed = new Set(columns(db, t));
       for (const row of file.tables[t] ?? []) {

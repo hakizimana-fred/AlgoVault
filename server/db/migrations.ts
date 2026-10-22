@@ -94,4 +94,33 @@ CREATE TABLE statements (
 );
 `,
   },
+  {
+    version: 3,
+    sql: `
+CREATE TABLE coach_progress (
+  problem_id INTEGER PRIMARY KEY,
+  max_level INTEGER NOT NULL DEFAULT 0,        -- highest assistance level requested (0 = independent)
+  answers_json TEXT NOT NULL DEFAULT '{}',     -- the learner's own answers per decomposition step
+  revealed_json TEXT NOT NULL DEFAULT '[]',    -- step ids whose reference answer was shown
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE submission_findings (
+  submission_id INTEGER NOT NULL,
+  rule TEXT NOT NULL,
+  category TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  confidence TEXT NOT NULL,
+  symptom TEXT NOT NULL,
+  PRIMARY KEY (submission_id, rule)
+);
+CREATE TABLE learn_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  kind TEXT NOT NULL,                          -- 'coach_level' | 'finding_hint' | 'finding_detail' | 'reference_shown' ...
+  problem_id INTEGER,
+  detail TEXT,
+  at TEXT NOT NULL
+);
+CREATE INDEX idx_learn_events_problem ON learn_events(problem_id, id DESC);
+`,
+  },
 ];
