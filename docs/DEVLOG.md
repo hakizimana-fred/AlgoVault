@@ -74,6 +74,11 @@ Next: Complexity Lab + Data Structure playground, then skill model/weakness anal
 - Tests: 10 new (growth fit, content integrity, real sandbox measurements, timeouts reported as timeouts, API gating).
 Limits: timings are machine-dependent; Complexity exercises are multiple-choice with self-compared reasoning.
 
+## Milestone 4 (2026-10-22): Data Structure Playground
+- `shared/ds.ts` (10 teaching implementations: array, hash map with chaining/resizing/collisions, linked list incl. reverse and Floyd cycle detection, stack, circular queue, BST with the three deletion cases, min/max heap, trie, graph BFS/DFS, DSU with union-by-rank and path compression toggles, segment tree). Every operation returns a step log of what it really did. `src/pages/DataStructures.tsx`: one generic lab (operation forms, live SVG/HTML state, "what just happened", history) with a view per structure, complexity table, a "how this lab simplifies reality" note and links to related catalog problems (only IDs verified to exist).
+- Tests (`tests/ds.test.ts`, 21): seeded random operation sequences checked against reference models (Array, Map, Set, sorted order, prefix sums, naive labelling), heap/BST invariants, Floyd on every cycle position, DSU depth with/without optimisations. The tests found a real bug: `reverse()` on a cyclic list mutated pointers before noticing the cycle (fixed: check first).
+- Limits: these are teaching implementations (documented per structure); no self-balancing tree; the structure labs are client-side only and are not persisted.
+
 ## Next steps
 1. **Tauri 2 shell**: `sudo apt install libwebkit2gtk-4.1-dev build-essential libssl-dev librsvg2-dev`, install Rust via rustup, `pnpm add -D @tauri-apps/cli`, add `src-tauri` that launches the bundled Node service as a sidecar and loads `http://127.0.0.1:4873` (CSP already allows only self). Needs ~3 GB of free disk; this machine has little.
 2. Verify the catalog against an authorized index; flip entries to `verified`.

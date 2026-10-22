@@ -2,13 +2,14 @@ import { useEffect, useState } from 'react';
 import { api, type Settings, type Status } from './lib/api.ts';
 import { useRoute } from './lib/useRoute.ts';
 import { Complexity } from './pages/Complexity.tsx';
+import { DataStructures } from './pages/DataStructures.tsx';
 import { Dashboard } from './pages/Dashboard.tsx';
 import { Library } from './pages/Library.tsx';
 import { Review } from './pages/Review.tsx';
 import { Settings as SettingsPage } from './pages/Settings.tsx';
 import { Workspace } from './pages/Workspace.tsx';
 
-const NAV: [string, string][] = [['', 'Dashboard'], ['problems', 'Problems'], ['complexity', 'Complexity Lab'], ['review', 'Review'], ['settings', 'Settings']];
+const NAV: [string, string][] = [['', 'Dashboard'], ['problems', 'Problems'], ['structures', 'Data Structures'], ['complexity', 'Complexity Lab'], ['review', 'Review'], ['settings', 'Settings']];
 
 export function App() {
   const route = useRoute();
@@ -29,6 +30,7 @@ export function App() {
   let page: React.ReactNode;
   if (section === 'problem' && Number.isInteger(id)) page = <Workspace key={`${id}-${route.query.get('mode')}`} id={id} mode={route.query.get('mode') === 'review' ? 'review' : 'practice'} settings={settings} />;
   else if (section === 'problems') page = <Library />;
+  else if (section === 'structures') page = <DataStructures />;
   else if (section === 'complexity') page = <Complexity />;
   else if (section === 'review') page = <Review />;
   else if (section === 'settings') page = <SettingsPage settings={settings} onChange={setSettings} />;
