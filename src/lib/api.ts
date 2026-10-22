@@ -42,7 +42,7 @@ export interface CoachView {
 
 export class ApiError extends Error { status: number; constructor(status: number, message: string) { super(message); this.status = status; } }
 
-async function call<T>(method: string, path: string, body?: unknown, extra: RequestInit = {}): Promise<T> {
+export async function call<T>(method: string, path: string, body?: unknown, extra: RequestInit = {}): Promise<T> {
   let res: Response;
   try {
     res = await fetch(path, { method, headers: { 'Content-Type': 'application/json', 'X-AlgoVault': '1' }, body: body === undefined ? undefined : JSON.stringify(body), ...extra });

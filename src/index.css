@@ -49,3 +49,7 @@ table.dt tbody tr:hover { background: var(--panel2); }
 .splitter:hover, .splitter.dragging { background: var(--accent); opacity: 1; }
 pre.code { font-family: var(--font-mono); font-size: 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 4px 8px; margin: 0; white-space: pre-wrap; word-break: break-word; max-height: 160px; overflow: auto; }
 @media (prefers-reduced-motion: no-preference) { .fade { animation: fade 0.12s ease-out; } @keyframes fade { from { opacity: 0; } to { opacity: 1; } } }
+
+/* Chart series colours (validated categorical slots 1-4); dark steps are selected for the dark surface. */
+:root { --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100; }
+:root[data-theme="dark"] { --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; }

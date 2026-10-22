@@ -16,6 +16,8 @@ import { runTests } from './exec/run.ts';
 import { traceTest } from './trace/run.ts';
 import { diagnose } from './learn/detective.ts';
 import * as ls from './learn/store.ts';
+import { experimentMeta, runBenchmark } from './learn/bench.ts';
+import { exerciseViews, findExercise } from './learn/complexity-exercises.ts';
 import { coachFor, referenceFor } from '../shared/coach.ts';
 import ts from 'typescript';
 import { detectIsolation, isolationLabel } from './exec/sandbox.ts';
@@ -184,6 +186,34 @@ export function createApp(opts: AppOptions): Server {
       if (!ref) throw new HttpError(404, 'There is no authored reference answer for this step of this problem.');
       ls.markRevealed(db, id, step);
       return send(res, 200, { step, reference: ref });
+    }
+
+    if (path === '/api/complexity/experiments' && m === 'GET') return send(res, 200, experimentMeta());
+    if (path === '/api/complexity/run' && m === 'POST') {
+      const b = (await readBody(req, 100_000)) as { experiment?: string; impls?: string[]; custom?: { name: string; code: string }; predictions?: Record<string, string> };
+      const preds = b.predictions ?? {};
+      if (!b.experiment || !experimentMeta().some((e) => e.id === b.experiment)) throw new HttpError(400, 'Unknown experiment');
+      const meta = experimentMeta().find((e) => e.id === b.experiment)!;
+      const need = (b.impls ?? meta.impls.map((i) => i.id));
+      if (need.some((i) => !preds[i])) throw new HttpError(409, 'Predict how each implementation scales before running the experiment.');
+      let out;
+      try { out = await limiter.run(() => runBenchmark({ experiment: b.experiment!, impls: b.impls, custom: b.custom })); } catch (e) { throw new HttpError(400, (e as Error).message); }
+      db.prepare('INSERT INTO complexity_runs(experiment, predictions_json, results_json, created_at) VALUES(?,?,?,?)').run(b.experiment, JSON.stringify(preds), JSON.stringify(out.series), new Date().toISOString());
+      return send(res, 200, out);
+    }
+    if (path === '/api/complexity/exercises' && m === 'GET') {
+      const rows = db.prepare('SELECT exercise_id, MAX(correct) AS ok, COUNT(*) AS n FROM complexity_answers GROUP BY exercise_id').all() as { exercise_id: string; ok: number; n: number }[];
+      return send(res, 200, { exercises: exerciseViews(), progress: Object.fromEntries(rows.map((r) => [r.exercise_id, { solved: !!r.ok, attempts: r.n }])) });
+    }
+    if ((g = /^\/api\/complexity\/exercises\/([\w-]+)\/answer$/.exec(path)) && m === 'POST') {
+      const ex = findExercise(g[1]!); if (!ex) throw new HttpError(404, 'Unknown exercise');
+      const b = (await readBody(req, 10_000)) as { choice?: string; reasoning?: string };
+      const choice = String(b.choice ?? ''); const reasoning = String(b.reasoning ?? '').trim().slice(0, 2000);
+      if (!ex.choices.includes(choice)) throw new HttpError(400, 'Pick one of the listed classes');
+      if (reasoning.length < 10) throw new HttpError(400, 'Explain your reasoning in a sentence first (at least 10 characters).');
+      const correct = choice === ex.answer;
+      db.prepare('INSERT INTO complexity_answers(exercise_id, choice, correct, reasoning, created_at) VALUES(?,?,?,?,?)').run(ex.id, choice, correct ? 1 : 0, reasoning, new Date().toISOString());
+      return send(res, 200, { correct, answer: ex.answer, explanation: ex.explanation });
     }
     if (path === '/api/learn-events' && m === 'POST') {
       const b = (await readBody(req, 2000)) as { kind?: string; problemId?: number; detail?: unknown };

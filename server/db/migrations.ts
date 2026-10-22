@@ -123,4 +123,25 @@ CREATE TABLE learn_events (
 CREATE INDEX idx_learn_events_problem ON learn_events(problem_id, id DESC);
 `,
   },
+  {
+    version: 4,
+    sql: `
+CREATE TABLE complexity_runs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  experiment TEXT NOT NULL,
+  predictions_json TEXT NOT NULL,      -- what the learner predicted before running, per implementation
+  results_json TEXT NOT NULL,          -- measured series
+  created_at TEXT NOT NULL
+);
+CREATE TABLE complexity_answers (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  exercise_id TEXT NOT NULL,
+  choice TEXT NOT NULL,
+  correct INTEGER NOT NULL,
+  reasoning TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);
+CREATE INDEX idx_complexity_answers_ex ON complexity_answers(exercise_id, id DESC);
+`,
+  },
 ];

@@ -65,6 +65,15 @@ Known limits: Detective line numbers from runtime errors are approximate when ty
 Not started: Data Structure playground, Complexity Lab, pattern trainer, DP lab, spaced-repetition concept mastery, challenge generator/mutations, thinking recorder, Wizard Trials, Academy, optional local AI, Tauri shell (still blocked: no Rust/webkit/sudo).
 Next: Complexity Lab + Data Structure playground, then skill model/weakness analyzer using `submission_findings`/`learn_events`.
 
+## Milestone 3 (2026-10-22): Complexity Lab
+- `shared/complexity.ts`, `server/learn/bench.ts`, `server/learn/complexity-exercises.ts`, `src/pages/Complexity.tsx`, `src/components/GrowthChart.tsx`; migration v4 (`complexity_runs`, `complexity_answers`, both in export/restore).
+- **Learn**: O(1)…O(n!) table, auxiliary space, best/avg/worst, amortized, reading constraints, and why timings cannot prove a class.
+- **Experiments** (7: Two Sum, search, sorting, contains-duplicate, Fibonacci, 2ⁿ/n!, push vs unshift): the learner must predict how each implementation reacts to doubling n *before* the run (server rejects a run without predictions); real code runs in the sandbox on seeded inputs (min of 3 repeats, in-sandbox hrtime); results as log-log/linear chart (colour + dash + marker, legend, direct labels, table view) and a prediction-vs-measured comparison. Optional: benchmark your own `solve` implementation.
+- Growth is estimated from the largest sizes only: measurement showed ~0.3-0.4 ms fixed overhead that flattens whole-range fits (brute-force Two Sum fitted 1.3 over all sizes, ~1.9 over the largest four). UI says sub-millisecond points are noise.
+- **Practice**: 14 snippet classification exercises (time, space, worst-case, amortized) with a required written explanation (stored, not auto-graded) and an authored explanation afterwards.
+- Tests: 10 new (growth fit, content integrity, real sandbox measurements, timeouts reported as timeouts, API gating).
+Limits: timings are machine-dependent; Complexity exercises are multiple-choice with self-compared reasoning.
+
 ## Next steps
 1. **Tauri 2 shell**: `sudo apt install libwebkit2gtk-4.1-dev build-essential libssl-dev librsvg2-dev`, install Rust via rustup, `pnpm add -D @tauri-apps/cli`, add `src-tauri` that launches the bundled Node service as a sidecar and loads `http://127.0.0.1:4873` (CSP already allows only self). Needs ~3 GB of free disk; this machine has little.
 2. Verify the catalog against an authorized index; flip entries to `verified`.
