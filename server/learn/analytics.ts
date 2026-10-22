@@ -2,6 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { growthOf, predictionFor, type BenchSeries } from '../../shared/complexity.ts';
 import { getContent } from '../core/catalog.ts';
 import { dueReviews, listProblems } from '../core/progress.ts';
+import { TEMPLATES } from './challenges.ts';
 import { QUESTIONS } from './diagnostic.ts';
 import { analyzeWeaknesses, collectEvidence, computeSkills, currentStage, recommend, type AnalysisInput, type ComplexityInfo, type DiagnosticInfo, type LabInfo, skillsOfProblem, type ProblemInfo, type Recommendation, type SkillStatus, type Weakness } from './model.ts';
 
@@ -34,6 +35,10 @@ export function loadAnalysisInput(db: DatabaseSync, now = Date.now()): AnalysisI
   for (const r of db.prepare('SELECT problem_id, complete, created_at FROM explanations ORDER BY id').all() as Row[]) {
     const p = pById.get(Number(r.problem_id)); const skill = p ? skillsOfProblem(p)[0] : undefined; if (!skill) continue;
     labs.push({ skill, at: ms(r.created_at), value: r.complete ? 1 : 0.5, note: `Explained ${p!.title} in own words (${r.complete ? 'covered the key ideas' : 'missing key ideas'})` });
+  }
+  for (const r of db.prepare('SELECT template, mode, reveal, solved_at FROM challenge_state WHERE solved_at IS NOT NULL').all() as Row[]) {
+    const t = TEMPLATES.find((x) => x.id === r.template); if (!t) continue; const mutation = r.mode === 'mutation';
+    labs.push({ skill: mutation ? 'debugging' : (t.skill as LabInfo['skill']), at: ms(r.solved_at), value: Number(r.reveal) === 0 ? 1 : Number(r.reveal) === 1 ? 0.8 : 0.5, note: `${mutation ? 'Fixed a bug in' : 'Solved'} generated challenge "${t.title}"${Number(r.reveal) ? ` (hint level ${r.reveal})` : ''}` });
   }
   const diagnostic: DiagnosticInfo[] = [];
   const last = db.prepare('SELECT results_json, created_at FROM diagnostic_attempts ORDER BY id DESC LIMIT 1').get() as Row | undefined;

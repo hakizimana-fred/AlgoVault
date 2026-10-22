@@ -72,7 +72,7 @@ export function ResultsPanel({ result, running, problem, kind, testsAreLocal, fi
     <div className="text-[13px]" aria-live="polite">
       <div className="border-b border-line p-3">
         <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
-          <dt className="text-muted">Problem</dt><dd>{problem.id}. {problem.title}</dd>
+          <dt className="text-muted">Problem</dt><dd>{problem.id > 0 ? `${problem.id}. ` : ''}{problem.title}</dd>
           <dt className="text-muted">Status</dt><dd className={`font-semibold ${st.cls}`}>{st.label}{kind === 'run' ? <span className="chip ml-2 align-middle">run · not recorded as a solve</span> : null}</dd>
           <dt className="text-muted">Tests passed</dt><dd className="mono">{result.passed}/{result.total}</dd>
           <dt className="text-muted">Execution time</dt>

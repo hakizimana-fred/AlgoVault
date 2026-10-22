@@ -200,4 +200,33 @@ CREATE TABLE explanations (
 CREATE INDEX idx_explanations_problem ON explanations(problem_id, id DESC);
 `,
   },
+  {
+    version: 9,
+    sql: `
+CREATE TABLE challenge_attempts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  key TEXT NOT NULL,                   -- template:seed:mode:params
+  template TEXT NOT NULL,
+  seed INTEGER NOT NULL,
+  mode TEXT NOT NULL,                  -- solve | mutation
+  status TEXT NOT NULL,
+  passed INTEGER NOT NULL,
+  total INTEGER NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX idx_challenge_attempts_key ON challenge_attempts(key, id DESC);
+CREATE TABLE challenge_state (
+  key TEXT PRIMARY KEY,
+  template TEXT NOT NULL,
+  mode TEXT NOT NULL,
+  reveal INTEGER NOT NULL DEFAULT 0,   -- highest bug-hint level used
+  solved_at TEXT
+);
+CREATE TABLE challenge_drafts (
+  key TEXT PRIMARY KEY,
+  code TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+`,
+  },
 ];

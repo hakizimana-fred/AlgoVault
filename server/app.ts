@@ -22,6 +22,7 @@ import { QUESTION_VIEWS, gradeDiagnostic } from './learn/diagnostic.ts';
 import { loadAttempts, patternStats, pickNext, recommendedMode, recordAnswer } from './learn/patterns.ts';
 import { ITEMS, MODES, PATTERNS, guidedOptions, type ModeId } from '../shared/patterns.ts';
 import { buildJournal, compareSubmissions, listKb, saveExplanation, searchKb } from './learn/journal.ts';
+import * as chal from './learn/challenge-api.ts';
 import { exerciseViews, findExercise } from './learn/complexity-exercises.ts';
 import { coachFor, referenceFor } from '../shared/coach.ts';
 import ts from 'typescript';
@@ -280,6 +281,19 @@ export function createApp(opts: AppOptions): Server {
     if ((g = /^\/api\/problems\/(\d+)\/compare$/.exec(path)) && m === 'GET') return send(res, 200, compareSubmissions(db, asInt(g[1]), asInt(url.searchParams.get('a') ?? ''), asInt(url.searchParams.get('b') ?? '')));
     if (path === '/api/kb/search' && m === 'GET') return send(res, 200, searchKb(db, String(url.searchParams.get('q') ?? '').slice(0, 200)));
     if (path === '/api/kb' && m === 'GET') return send(res, 200, listKb(db));
+
+    if (path === '/api/challenges/templates' && m === 'GET') return send(res, 200, chal.templateMeta());
+    if (path === '/api/challenges/generate' && m === 'POST') { const r = chal.parseReq((await readBody(req, 10_000)) as Record<string, unknown>); return send(res, 200, await limiter.run(() => chal.generate(r))); }
+    if (path === '/api/challenges/run' && m === 'POST') {
+      const b = (await readBody(req, 300_000)) as Record<string, unknown>; const r = chal.parseReq(b); const code = String(b.code ?? '');
+      if (code.length > 100_000) throw new HttpError(413, 'Source code too large');
+      chal.putDraft(db, chal.keyOf(r), code); // save first: a failed run must never lose the learner's code
+      return send(res, 200, await limiter.run(() => chal.run(db, r, code, asLang(b.language), { perTestMs: getSettings(db).limits.perTestMs })));
+    }
+    if (path === '/api/challenges/reveal' && m === 'POST') { const b = (await readBody(req, 10_000)) as Record<string, unknown>; return send(res, 200, await limiter.run(() => chal.reveal(db, chal.parseReq(b), Number(b.level)))); }
+    if (path === '/api/challenges/draft' && m === 'GET') return send(res, 200, chal.getDraft(db, String(url.searchParams.get('key') ?? '')));
+    if (path === '/api/challenges/draft' && m === 'PUT') { const b = (await readBody(req, 300_000)) as { key?: string; code?: string }; chal.putDraft(db, String(b.key ?? ''), String(b.code ?? '')); return send(res, 200, { ok: true }); }
+    if (path === '/api/challenges/progress' && m === 'GET') return send(res, 200, db.prepare('SELECT template, mode, COUNT(*) AS solved FROM challenge_state WHERE solved_at IS NOT NULL GROUP BY template, mode').all());
     if (path === '/api/learn-events' && m === 'POST') {
       const b = (await readBody(req, 2000)) as { kind?: string; problemId?: number; detail?: unknown };
       if (!['finding_hint', 'finding_detail'].includes(String(b.kind))) throw new HttpError(400, 'unknown event kind');

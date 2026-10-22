@@ -139,6 +139,25 @@ const checkers = {
     }
     return true;
   },
+  // generated challenges: output must be the input sorted ascending (properties: ordered, same length, same elements)
+  sortedPermutation: (args, actual) => {
+    const input = args[0];
+    if (!Array.isArray(actual)) return 'Expected an array';
+    if (actual.length !== input.length) return 'Length changed: got ' + actual.length + ', expected ' + input.length;
+    for (let i = 1; i < actual.length; i++) if (actual[i - 1] > actual[i]) return 'Not in ascending order at index ' + i + ' (' + actual[i - 1] + ' > ' + actual[i] + ')';
+    const want = [...input].sort((a, b) => a - b);
+    for (let i = 0; i < want.length; i++) if (actual[i] !== want[i]) return 'Elements differ from the input (index ' + i + ': got ' + actual[i] + ', expected ' + want[i] + ')';
+    return true;
+  },
+  // generated challenges: any pair of DIFFERENT indices whose values sum to the target. args = [nums, target]
+  pairSum: (args, actual) => {
+    const [nums, target] = args;
+    if (!Array.isArray(actual) || actual.length !== 2 || !actual.every((x) => Number.isInteger(x))) return 'Expected two indices, e.g. [0, 3]';
+    const [i, j] = actual;
+    if (i < 0 || j < 0 || i >= nums.length || j >= nums.length) return 'Index out of range';
+    if (i === j) return 'The same index was used twice';
+    return nums[i] + nums[j] === target || 'nums[' + i + '] + nums[' + j + '] = ' + (nums[i] + nums[j]) + ', not ' + target;
+  },
   // topological order: args = [numCourses, prerequisites]; expected = [] if impossible
   topoOrder: (args, actual, expected) => {
     const [n, pre] = args;
