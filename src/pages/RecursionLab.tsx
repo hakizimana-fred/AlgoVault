@@ -178,7 +178,9 @@ function FillTable({ p }: { p: DpProblem }) {
 }
 
 function DpTab() {
-  const problems = useMemo(() => DP_PROBLEMS.map((f) => f()), []); const [id, setId] = useState(problems[0]!.id); const p = problems.find((x) => x.id === id)!;
+  const problems = useMemo(() => DP_PROBLEMS.map((f) => f()), []);
+  const wanted = new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('dp'); // deep link from the AI Mentor
+  const [id, setId] = useState(problems.find((x) => x.id === wanted)?.id ?? problems[0]!.id); const p = problems.find((x) => x.id === id)!;
   return (
     <div className="space-y-3 p-4">
       <p className="max-w-3xl text-muted">Dynamic programming in five steps: <b>state</b>, <b>transition</b>, <b>base cases</b>, <b>order</b>, <b>answer</b>. First identify them, then compute the table yourself. Nothing is filled in for you unless you ask.</p>
@@ -229,7 +231,7 @@ function MemoTab() {
 const snapShow = (v: unknown): string => (v === null || v === undefined ? '—' : typeof v === 'string' ? v : JSON.stringify(v));
 
 export function RecursionLab() {
-  const [tab, setTab] = useState<Tab>('recursion');
+  const [tab, setTab] = useState<Tab>(() => (new URLSearchParams(window.location.hash.split('?')[1] ?? '').has('dp') ? 'dp' : 'recursion'));
   const ref = useRef<HTMLDivElement>(null);
   return (
     <div className="flex h-full flex-col" ref={ref}>

@@ -119,7 +119,7 @@ function SourceView({ code, line }: { code: string; line: number }) {
   );
 }
 
-export function TracePanel({ problemId, code, tests }: { problemId: number; code: string; tests: TestView[] }) {
+export function TracePanel({ problemId, code, tests, request }: { problemId: number; code: string; tests: TestView[]; /** asks the panel to trace a given test now (used by the AI Mentor's visualization plans) */ request?: { index: number; key: number } }) {
   const [which, setWhich] = useState<string>('0');
   const [custom, setCustom] = useState('');
   const [busy, setBusy] = useState(false);
@@ -129,12 +129,15 @@ export function TracePanel({ problemId, code, tests }: { problemId: number; code
   const [speed, setSpeed] = useState(600);
   const [err, setErr] = useState('');
   const events: TraceEvent[] = res?.events ?? [];
+  const handled = useRef(0);
+  useEffect(() => { if (request && request.key !== handled.current) { handled.current = request.key; setWhich(String(request.index)); void run(String(request.index)); } }, [request]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const run = async () => {
+  const run = async (override?: string) => {
+    const which2 = override ?? which;
     setErr(''); setBusy(true); setPlaying(false);
     try {
       let body: { code: string; index?: number; custom?: unknown } = { code };
-      if (which === 'custom') { try { body = { code, custom: JSON.parse(custom) }; } catch { throw new Error('Custom input must be a JSON array of arguments, e.g. [[2,7,11],9]'); } } else body = { code, index: Number(which) };
+      if (which2 === 'custom') { try { body = { code, custom: JSON.parse(custom) }; } catch { throw new Error('Custom input must be a JSON array of arguments, e.g. [[2,7,11],9]'); } } else body = { code, index: Number(which2) };
       const r = await api.trace(problemId, body);
       setRes({ ...r, codeAtTrace: code }); setIdx(0);
     } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }

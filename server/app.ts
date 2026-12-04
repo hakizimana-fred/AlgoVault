@@ -26,6 +26,8 @@ import * as trials from './learn/trials.ts';
 import * as chal from './learn/challenge-api.ts';
 import { exerciseViews, findExercise } from './learn/complexity-exercises.ts';
 import { coachFor, referenceFor } from '../shared/coach.ts';
+import { handleAi } from './ai/api.ts';
+import { aiHintUsed } from './ai/hints.ts';
 import ts from 'typescript';
 import { detectIsolation, isolationLabel } from './exec/sandbox.ts';
 
@@ -109,7 +111,7 @@ export function createApp(opts: AppOptions): Server {
       result.results.forEach((r, k) => { r.index = idx[k]!; });
     }
     const coachLevel = ls.getCoachProgress(db, id).maxLevel;
-    const usedHints = body.usedHints === true || coachLevel > 0;
+    const usedHints = body.usedHints === true || coachLevel > 0 || aiHintUsed(db, id);
     const submissionId = pg.recordSubmission(db, { problemId: id, kind, mode, language, code, usedHints, result });
     let review: unknown;
     if (kind === 'submit' && result.status === 'ACCEPTED' && mode === 'practice') {
@@ -127,6 +129,10 @@ export function createApp(opts: AppOptions): Server {
     const path = url.pathname;
     let g: RegExpExecArray | null;
 
+    if (path.startsWith('/api/ai/')) {
+      await handleAi({ db, req, res, path, method: m, url, body: async (l) => (await readBody(req, l)) as Record<string, unknown>, send: (st, b, h) => send(res, st, b, h), run: (f) => limiter.run(f) });
+      return;
+    }
     if (path === '/api/status' && m === 'GET') {
       return send(res, 200, {
         app: 'AlgoVault', version: '0.1.0', dataDir: dataDir(), dbPath: opts.dbPath, backupDir: backupDir(), isolation: isolationLabel(detectIsolation()),

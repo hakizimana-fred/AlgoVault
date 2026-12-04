@@ -244,4 +244,82 @@ CREATE TABLE trials (
 );
 `,
   },
+  {
+    version: 11,
+    sql: `
+CREATE TABLE ai_conversations (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  scope TEXT NOT NULL,                 -- problem | concept | complexity
+  problem_id INTEGER,
+  topic TEXT NOT NULL DEFAULT '',
+  title TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX idx_ai_conv_problem ON ai_conversations(problem_id, updated_at DESC);
+CREATE TABLE ai_messages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  conversation_id INTEGER NOT NULL,
+  role TEXT NOT NULL,                  -- user | assistant
+  mode TEXT NOT NULL,
+  content TEXT NOT NULL,
+  meta_json TEXT NOT NULL DEFAULT '{}', -- model, stats, warnings, hint level, plan; never the full prompt or context
+  created_at TEXT NOT NULL
+);
+CREATE INDEX idx_ai_msg_conv ON ai_messages(conversation_id, id);
+CREATE TABLE ai_hint_state (
+  problem_id INTEGER PRIMARY KEY,
+  hints_requested INTEGER NOT NULL DEFAULT 0,
+  max_level INTEGER NOT NULL DEFAULT 0,
+  full_solution INTEGER NOT NULL DEFAULT 0,
+  strict_paused INTEGER NOT NULL DEFAULT 0,
+  approach TEXT NOT NULL DEFAULT '',
+  first_hint_at TEXT,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE ai_hint_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  problem_id INTEGER NOT NULL,
+  level INTEGER NOT NULL,
+  at TEXT NOT NULL
+);
+CREATE TABLE ai_challenges (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  source_problem_id INTEGER,
+  kind TEXT NOT NULL,
+  title TEXT NOT NULL,
+  def_json TEXT NOT NULL,              -- validated definition incl. tests and the verified reference
+  validation_json TEXT NOT NULL,       -- what was checked and how
+  model TEXT NOT NULL,
+  draft TEXT NOT NULL DEFAULT '',
+  reveal INTEGER NOT NULL DEFAULT 0,
+  solved_at TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE TABLE ai_challenge_attempts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  challenge_id INTEGER NOT NULL,
+  status TEXT NOT NULL,
+  passed INTEGER NOT NULL,
+  total INTEGER NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE TABLE ai_dp_drafts (
+  problem_key TEXT PRIMARY KEY,
+  data_json TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE ai_claims (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  problem_id INTEGER,
+  time_claim TEXT NOT NULL,
+  space_claim TEXT NOT NULL,
+  static_time TEXT NOT NULL,
+  static_space TEXT NOT NULL,
+  confidence TEXT NOT NULL,
+  verdict TEXT NOT NULL,               -- consistent | disagrees | unchecked
+  created_at TEXT NOT NULL
+);
+`,
+  },
 ];

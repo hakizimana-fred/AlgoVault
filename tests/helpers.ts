@@ -21,5 +21,5 @@ export async function startTestServer() {
     return { status: res.status, json };
   };
   const stop = async () => { await new Promise<void>((r) => server.close(() => r())); opened.db.close(); rmSync(dir, { recursive: true, force: true }); };
-  return { api, stop, db: opened.db };
+  return { api, stop, db: opened.db, base };
 }

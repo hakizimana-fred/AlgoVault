@@ -8,6 +8,7 @@ import { ResultsPanel } from '../components/ResultsPanel.tsx';
 import { ConsoleDock } from '../components/ConsoleDock.tsx';
 import { JournalPanel } from '../components/JournalPanel.tsx';
 import { CoachPanel } from '../components/CoachPanel.tsx';
+import { MentorPanel } from '../features/ai-mentor/components/MentorPanel.tsx';
 import { TracePanel } from '../components/TracePanel.tsx';
 import type { Finding } from '../../shared/types.ts';
 import { DescriptionPanel, HintsPanel, HistoryPanel, NotesPanel, TestsPanel } from '../components/Panels.tsx';
@@ -33,7 +34,7 @@ function useActiveTimer(problemId: number): void {
   }, [problemId]);
 }
 
-type RightTab = 'results' | 'visualize' | 'tests' | 'history' | 'notes' | 'journal';
+type RightTab = 'results' | 'visualize' | 'tests' | 'history' | 'notes' | 'journal' | 'mentor';
 type LeftTab = 'problem' | 'coach' | 'hints';
 
 export function Workspace({ id, mode, settings }: { id: number; mode: 'practice' | 'review'; settings: Settings }) {
@@ -59,12 +60,16 @@ export function Workspace({ id, mode, settings }: { id: number; mode: 'practice'
   const [consoleOpen, setConsoleOpen] = useState(() => localStorage.getItem('av.console.open') !== '0');
   const [consoleCleared, setConsoleCleared] = useState(false);
   const [prevSolution, setPrevSolution] = useState<string | null>(null);
+  const [mentorFocus, setMentorFocus] = useState<{ mode: 'hint'; key: number } | undefined>();
+  const [mentorSeen, setMentorSeen] = useState(false);
+  const [traceReq, setTraceReq] = useState<{ index: number; key: number } | undefined>();
   const narrow = useNarrow();
   const timer = useRef(0);
   const latest = useRef({ code, language });
   latest.current = { code, language };
   const dirty = useRef(false);
   useActiveTimer(id);
+  useEffect(() => { if (rightTab === 'mentor') setMentorSeen(true); }, [rightTab]);
 
   const flush = useCallback(async (keepalive = false) => {
     if (!dirty.current) return;
@@ -198,6 +203,7 @@ export function Workspace({ id, mode, settings }: { id: number; mode: 'practice'
         <span className="text-[11px] text-muted" role="status">{save.state === 'saved' ? `Saved${save.at ? ' ' + new Date(save.at).toLocaleTimeString() : ''}` : save.state === 'dirty' ? 'Unsaved changes…' : 'Save failed — retrying on next edit'}</span>
         <span className="flex-1" />
         <label className="flex items-center gap-1 text-muted" title="Tick if you needed hints or help. Counts as 'solved with hints' on acceptance."><input type="checkbox" checked={usedHints} onChange={(e) => setUsedHints(e.target.checked)} />Used hints</label>
+        <button className="btn" onClick={() => { setRightTab('mentor'); setMobileTab('results'); setMentorFocus((f) => ({ mode: 'hint', key: (f?.key ?? 0) + 1 })); }} title="Get help one level at a time from the local AI mentor (or the offline Coach if it is unavailable)">I’m stuck</button>
         <button className="btn" onClick={() => void execute('run')} disabled={!hasTests || !!running} title="Run all local tests (Ctrl+Enter)">▶ Run</button>
         <button className="btn btn-primary" onClick={() => void execute('submit')} disabled={!hasTests || !!running} title="Submit and record (Ctrl+Shift+Enter)">Submit</button>
       </div>
@@ -227,7 +233,7 @@ export function Workspace({ id, mode, settings }: { id: number; mode: 'practice'
   const right = (
     <div className="flex h-full flex-col bg-panel">
       <div role="tablist" className="flex border-b border-line">
-        {(['results', 'visualize', 'tests', 'history', 'journal', 'notes'] as RightTab[]).map((t) => <button key={t} role="tab" className="tab capitalize" aria-selected={rightTab === t} onClick={() => setRightTab(t)}>{t}</button>)}
+        {(['results', 'visualize', 'tests', 'history', 'journal', 'notes', 'mentor'] as RightTab[]).map((t) => <button key={t} role="tab" className="tab capitalize" aria-selected={rightTab === t} onClick={() => setRightTab(t)}>{t}</button>)}
       </div>
       <div className="min-h-0 flex-1 overflow-auto">
         {rightTab === 'results' && (
@@ -250,11 +256,16 @@ export function Workspace({ id, mode, settings }: { id: number; mode: 'practice'
             {review && mode === 'practice' && <p className="border-t border-line p-3 text-[11px] text-muted">Next review due {review.dueDate} (step {review.step + 1}).</p>}
           </>
         )}
-        {rightTab === 'visualize' && (d.content ? <TracePanel problemId={id} code={code} tests={d.content.tests} /> : <p className="p-3 text-muted">This problem has no local tests to trace.</p>)}
+        {rightTab === 'visualize' && (d.content ? <TracePanel problemId={id} code={code} tests={d.content.tests} request={traceReq} /> : <p className="p-3 text-muted">This problem has no local tests to trace.</p>)}
         {rightTab === 'tests' && <TestsPanel d={d} disabled={!!running || !hasTests} onRunOne={(i) => void execute('run', { indices: [i] })} onRunCustom={(input) => void execute('run', { custom: [{ input }] })} />}
         {rightTab === 'history' && <HistoryPanel items={history} onLoad={(sid) => void loadSubmission(sid)} reload={history.length} />}
         {rightTab === 'journal' && <JournalPanel problemId={id} refresh={journalKey} solved={solved} />}
         {rightTab === 'notes' && <NotesPanel problemId={id} notes={d.notes} />}
+        {(rightTab === 'mentor' || mentorSeen) && (
+          <div className={rightTab === 'mentor' ? 'h-full' : 'hidden'}>
+            <MentorPanel key={id} scope="problem" problemId={id} getWorkspace={() => latest.current} focus={mentorFocus} onAssisted={() => setUsedHints(true)} onVisualizeTrace={(index) => { setTraceReq((r) => ({ index, key: (r?.key ?? 0) + 1 })); setRightTab('visualize'); }} />
+          </div>
+        )}
       </div>
     </div>
   );

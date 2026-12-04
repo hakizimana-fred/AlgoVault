@@ -40,6 +40,9 @@ export function Settings({ settings, onChange }: { settings: S; onChange: (s: S)
         <p className="text-[11px] text-muted">Code isolation: {status?.isolation ?? '…'}</p>
         {status && !status.isolated && <p className="text-warn" role="alert">Degraded isolation: install bubblewrap (sudo apt install bubblewrap) to block network and filesystem access.</p>}
       </Section>
+      <Section title="Local AI Mentor">
+        <p className="text-muted">The mentor runs on a model on this computer (Ollama). Choose a model, download one, and set Strict Learning Mode on the <a className="text-accent" href="#/mentor/settings">AI settings page</a>. {settings.ai.enabled ? (settings.ai.model ? `Selected model: ${settings.ai.model}.` : 'No model selected yet.') : 'The mentor is switched off.'}</p>
+      </Section>
       <Section title="Review scheduler">
         <Row label="Intervals (days)" hint="Comma separated. Later steps grow by the ease factor."><input className="input w-40" value={intervals} onChange={(e) => setIntervals(e.target.value)} onBlur={() => void patch({ reviewIntervals: intervals })} /></Row>
         <p className="text-[11px] text-muted">Applies to reviews scheduled from now on; existing schedule items keep their current due date.</p>

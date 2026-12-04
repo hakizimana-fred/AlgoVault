@@ -13,9 +13,10 @@ import { Dashboard } from './pages/Dashboard.tsx';
 import { Library } from './pages/Library.tsx';
 import { Review } from './pages/Review.tsx';
 import { Settings as SettingsPage } from './pages/Settings.tsx';
+import { AiMentor } from './pages/AiMentor.tsx';
 import { Workspace } from './pages/Workspace.tsx';
 
-const NAV: [string, string][] = [['', 'Dashboard'], ['problems', 'Problems'], ['structures', 'Data Structures'], ['challenges', 'Challenges'], ['patterns', 'Pattern Trainer'], ['recursion', 'Recursion & DP'], ['complexity', 'Complexity Lab'], ['diagnostic', 'Diagnostic'], ['trials', 'Wizard Trials'], ['review', 'Review'], ['notes', 'Notes'], ['settings', 'Settings']];
+const NAV: [string, string][] = [['', 'Dashboard'], ['problems', 'Problems'], ['structures', 'Data Structures'], ['challenges', 'Challenges'], ['patterns', 'Pattern Trainer'], ['recursion', 'Recursion & DP'], ['complexity', 'Complexity Lab'], ['diagnostic', 'Diagnostic'], ['trials', 'Wizard Trials'], ['mentor', 'AI Mentor'], ['review', 'Review'], ['notes', 'Notes'], ['settings', 'Settings']];
 
 export function App() {
   const route = useRoute();
@@ -45,6 +46,7 @@ export function App() {
   else if (section === 'structures') page = <DataStructures />;
   else if (section === 'complexity') page = <Complexity />;
   else if (section === 'review') page = <Review />;
+  else if (section === 'mentor') page = <AiMentor sub={route.path[1] ?? ''} id={Number.isInteger(Number(route.path[2])) && route.path[2] ? Number(route.path[2]) : undefined} settings={settings} />;
   else if (section === 'settings') page = <SettingsPage settings={settings} onChange={setSettings} />;
   else page = <Dashboard />;
   const active = section === 'problem' ? 'problems' : section;

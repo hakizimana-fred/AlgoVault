@@ -32,6 +32,9 @@ pnpm package                    # release/algovault-<version>-linux-x64.tar.gz
 
 Layout: `src/` React UI · `server/` local service (API, SQLite, execution engine) · `server/exec/` compile + sandbox + harness · `catalog/` manifest and problem definitions · `shared/` types · `scripts/` tooling · `tests/`.
 
+## Local AI mentor (optional)
+A tutor that runs on a local Ollama model: seven-level hints with Strict Learning Mode, debugging, complexity, DP and concept mentors, validated visualizations and generated challenges. Fully offline once a model is downloaded; AlgoVault works without it. See [docs/AI_MENTOR.md](docs/AI_MENTOR.md).
+
 ## Desktop app
 
 AlgoVault also runs as a native desktop window (Electron) around the same local service, sharing the same data as the web

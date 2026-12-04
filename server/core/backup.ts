@@ -5,7 +5,7 @@ import { getSettings } from './settings.ts';
 import { HttpError } from './progress.ts';
 
 /** Tables holding user data (the problem catalog is re-seeded from the app bundle). */
-export const USER_TABLES = ['problem_state', 'drafts', 'submissions', 'notes', 'reviews', 'review_log', 'statements', 'settings', 'coach_progress', 'submission_findings', 'learn_events', 'complexity_runs', 'complexity_answers', 'diagnostic_attempts', 'pattern_attempts', 'dp_attempts', 'explanations', 'challenge_attempts', 'challenge_state', 'challenge_drafts', 'trials'] as const;
+export const USER_TABLES = ['problem_state', 'drafts', 'submissions', 'notes', 'reviews', 'review_log', 'statements', 'settings', 'coach_progress', 'submission_findings', 'learn_events', 'complexity_runs', 'complexity_answers', 'diagnostic_attempts', 'pattern_attempts', 'dp_attempts', 'explanations', 'challenge_attempts', 'challenge_state', 'challenge_drafts', 'trials', 'ai_conversations', 'ai_messages', 'ai_hint_state', 'ai_hint_log', 'ai_challenges', 'ai_challenge_attempts', 'ai_dp_drafts', 'ai_claims'] as const;
 const FORMAT = 'algovault-export';
 
 export interface ExportFile { format: typeof FORMAT; version: 1; exportedAt: string; schemaVersion: number; tables: Record<string, Record<string, unknown>[]> }
@@ -40,7 +40,7 @@ export function restoreAll(db: DatabaseSync, data: unknown): { safetyBackup: str
   db.exec('BEGIN IMMEDIATE');
   try {
     for (const t of USER_TABLES) db.exec(`DELETE FROM ${t}`);
-    db.exec("DELETE FROM sqlite_sequence WHERE name IN ('submissions','review_log','learn_events','complexity_runs','complexity_answers','diagnostic_attempts','pattern_attempts','dp_attempts','explanations','challenge_attempts','trials')");
+    db.exec("DELETE FROM sqlite_sequence WHERE name IN ('submissions','review_log','learn_events','complexity_runs','complexity_answers','diagnostic_attempts','pattern_attempts','dp_attempts','explanations','challenge_attempts','trials','ai_conversations','ai_messages','ai_hint_log','ai_challenges','ai_challenge_attempts','ai_claims')");
     for (const t of USER_TABLES) {
       const allowed = new Set(columns(db, t));
       for (const row of file.tables[t] ?? []) {

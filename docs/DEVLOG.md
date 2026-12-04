@@ -125,6 +125,12 @@ Limits: 6 trials; efficiency uses a single-machine timing ratio (noisy); the Big
 - **Bug found by the user running `pnpm desktop` (fixed):** on their machine Chromium aborted with `The SUID sandbox helper binary was found, but is not configured correctly`. My first version set `--no-sandbox` from JavaScript, which is too late (reproduced here with `--disable-namespace-sandbox`: only the command-line flag works; on this machine the namespace sandbox happened to work, which is why it passed in my own runs). Fix: `desktop/launch.cjs` starts Electron and, if Chromium aborts on its sandbox, retries once with `--no-sandbox`; `pnpm desktop*` and the installed `algovault` command (now a launcher script; the Electron binary is `algovault-bin`) use it. The e2e test now goes through the launcher and includes the simulated failure.
 Limits: Linux x64 only; installing the `.deb` and the Chromium-sandbox alternative (AppArmor profile or setuid helper) are untested here; no custom window icon (the desktop entry uses the SVG); Electron adds ~230 MB to the package.
 
+## Milestone 11 (2026-12-05): local AI mentor
+- Ollama-backed mentor behind a provider interface; service-side proxy (loopback endpoints only), streaming NDJSON, cancel with partial save, migration v11 (conversations, hint state/log, challenges, claims, DP drafts) included in backup/export.
+- Seven-level hint state machine with Strict Learning Mode, grounded context (real run results, stale-code detection), response validator, static complexity cross-check, validated visual plans, validated challenge generator, deterministic skill evidence. UI: Mentor tab + "I'm stuck", Complexity Lab tab, AI Mentor hub, settings.
+- 50 AI tests + 8 UI tests (full suite 496 pass). Checked in a real browser against a protocol-faithful fake Ollama; that found and fixed a collapsed conversation pane.
+Limits: see docs/AI_MENTOR.md (no real model run, heuristic complexity, Ollama only).
+
 ## Next steps
 1. **Tauri 2 shell**: `sudo apt install libwebkit2gtk-4.1-dev build-essential libssl-dev librsvg2-dev`, install Rust via rustup, `pnpm add -D @tauri-apps/cli`, add `src-tauri` that launches the bundled Node service as a sidecar and loads `http://127.0.0.1:4873` (CSP already allows only self). Needs ~3 GB of free disk; this machine has little.
 2. Verify the catalog against an authorized index; flip entries to `verified`.

@@ -1,6 +1,7 @@
 import type { Diagnostic, Finding, Language, RunResult } from '../../shared/types.ts';
 import type { TraceResult } from '../../shared/trace.ts';
 import type { CoachStepView } from '../../shared/coach.ts';
+import type { AiSettings } from '../../shared/ai.ts';
 
 export interface ProblemSummary {
   id: number; title: string; slug: string; url: string; difficulty: 'Easy' | 'Medium' | 'Hard'; topic: string; patterns: string[]; metadata: string; premium: boolean;
@@ -24,6 +25,7 @@ export interface SubmissionDetail extends SubmissionSummary { code: string; resu
 export interface Settings {
   theme: 'dark' | 'light'; fontSize: number; tabSize: number; wordWrap: boolean; minimap: boolean; defaultLanguage: Language; typeCheck: boolean;
   limits: { perTestMs: number; totalMs: number; memoryMb: number; outputKb: number }; reviewIntervals: string; backupIntervalHours: number; backupKeep: number;
+  ai: AiSettings;
 }
 export interface Dashboard {
   total: number; withTests: number; attempted: number; solvedIndependent: number; solvedHints: number; solvedUnique: number; reviewsDue: number;

@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { CLASSES, PREDICTIONS, growthOf, predictionFor, type BenchSeries, type ExerciseView, type ExperimentMeta, type PredictionId } from '../../shared/complexity.ts';
 import { call } from '../lib/api.ts';
+import { ComplexityMentor } from './AiMentor.tsx';
 import { GrowthChart } from '../components/GrowthChart.tsx';
 
-type Tab = 'learn' | 'experiments' | 'practice';
+type Tab = 'learn' | 'experiments' | 'practice' | 'mentor';
 interface BenchOut { experiment: string; series: BenchSeries[]; isolation: string; repeats: number; notes: string[] }
 
 function Learn() {
@@ -156,8 +157,8 @@ export function Complexity() {
   return (
     <div className="flex h-full flex-col">
       <header className="border-b border-line bg-panel px-3 pt-2"><h1 className="text-base font-semibold">Complexity Lab</h1>
-        <div role="tablist" className="mt-1 flex">{(['learn', 'experiments', 'practice'] as Tab[]).map((t) => <button key={t} role="tab" className="tab capitalize" aria-selected={tab === t} onClick={() => setTab(t)}>{t}</button>)}</div></header>
-      <div className="min-h-0 flex-1 overflow-auto">{tab === 'learn' ? <Learn /> : tab === 'experiments' ? <Experiments /> : <Practice />}</div>
+        <div role="tablist" className="mt-1 flex">{(['learn', 'experiments', 'practice', 'mentor'] as Tab[]).map((t) => <button key={t} role="tab" className="tab capitalize" aria-selected={tab === t} onClick={() => setTab(t)}>{t}</button>)}</div></header>
+      <div className="min-h-0 flex-1 overflow-auto">{tab === 'learn' ? <Learn /> : tab === 'experiments' ? <Experiments /> : tab === 'practice' ? <Practice /> : <ComplexityMentor />}</div>
     </div>
   );
 }
