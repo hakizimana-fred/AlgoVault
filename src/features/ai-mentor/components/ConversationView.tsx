@@ -38,10 +38,17 @@ function Message({ m, code, language, problemId, onTrace }: { m: ChatMessage; co
 }
 
 export function ConversationView({ messages, streaming, code, language, problemId, onTrace, empty }: { messages: ChatMessage[]; streaming: Streaming | null; code: string; language: string; problemId?: number; onTrace?: (i: number) => void; empty: React.ReactNode }) {
-  const end = useRef<HTMLDivElement>(null); const box = useRef<HTMLDivElement>(null); const [stick, setStick] = useState(true);
-  useEffect(() => { if (stick) end.current?.scrollIntoView?.({ block: 'end' }); }, [messages, streaming?.text, stick]);
+  const box = useRef<HTMLDivElement>(null); const stick = useRef(true); const [away, setAway] = useState(false);
+  const toBottom = () => { const b = box.current; if (b) b.scrollTop = b.scrollHeight; };
+  const follow = (on: boolean) => { stick.current = on; setAway(!on); };
+  // Follow new text only while the reader is at the bottom. Scrolling up (wheel, touch, keys, scrollbar) releases the lock at once, so the stream never pulls the view back.
+  // Only this box scrolls (no scrollIntoView, which would also drag the surrounding panel).
+  useEffect(() => { if (stick.current) { const id = requestAnimationFrame(toBottom); return () => cancelAnimationFrame(id); } }, [messages, streaming?.text]);
+  const onScroll = () => { const b = box.current!; const atEnd = b.scrollHeight - b.scrollTop - b.clientHeight < 24; if (atEnd !== stick.current) follow(atEnd); };
+  const release = () => { if (stick.current) follow(false); };
   return (
-    <div ref={box} className="min-h-[16rem] flex-1 space-y-1 overflow-auto" onScroll={() => { const b = box.current!; setStick(b.scrollHeight - b.scrollTop - b.clientHeight < 40); }} role="log" aria-live="polite" aria-label="Mentor conversation">
+    <div className="relative flex min-h-[16rem] flex-1 flex-col">
+    <div ref={box} className="min-h-0 flex-1 space-y-1 overflow-y-auto" tabIndex={0} onScroll={onScroll} onWheel={(e) => { if (e.deltaY < 0) release(); }} onTouchMove={release} onKeyDown={(e) => { if (['ArrowUp', 'PageUp', 'Home'].includes(e.key)) release(); }} role="log" aria-live="polite" aria-label="Mentor conversation">
       {!messages.length && !streaming && empty}
       {messages.map((m) => <Message key={m.id} m={m} code={code} language={language} problemId={problemId} onTrace={onTrace} />)}
       {streaming && (
@@ -50,7 +57,8 @@ export function ConversationView({ messages, streaming, code, language, problemI
           {streaming.text ? <div className="cursor-blink"><Markdown text={streaming.text} /></div> : <p className="cursor-blink text-muted">Waiting for the local model (the first reply loads it into memory and can take a while)</p>}
         </article>
       )}
-      <div ref={end} />
+    </div>
+    {away && streaming && <button type="button" className="btn btn-primary absolute bottom-2 right-3 shadow" onClick={() => { follow(true); toBottom(); }}>↓ Latest</button>}
     </div>
   );
 }

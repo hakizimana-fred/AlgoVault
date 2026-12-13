@@ -238,7 +238,7 @@ export function Workspace({ id, mode, settings }: { id: number; mode: 'practice'
       <div className="min-h-0 flex-1 overflow-auto">
         {rightTab === 'results' && (
           <>
-            <ResultsPanel result={result} running={running} problem={p} kind={resultKind} testsAreLocal={d.content?.tests.length ?? 0} findings={findings} />
+            <ResultsPanel result={result} running={running} problem={p} kind={resultKind} testsAreLocal={d.content?.tests.length ?? 0} findings={findings} explainer={{ problemId: id, getWorkspace: () => latest.current }} />
             {mode === 'review' && result && resultKind === 'submit' && review && (
               <div className="space-y-2 border-t border-line p-3">
                 <h3 className="font-semibold">Rate this review</h3>

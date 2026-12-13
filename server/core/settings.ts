@@ -10,6 +10,7 @@ export interface Settings {
   tabSize: number;
   wordWrap: boolean;
   minimap: boolean;
+  vimMode: boolean;
   defaultLanguage: 'typescript' | 'javascript';
   typeCheck: boolean;
   limits: Limits;
@@ -20,7 +21,7 @@ export interface Settings {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  theme: 'dark', fontSize: 14, tabSize: 2, wordWrap: false, minimap: false, defaultLanguage: 'typescript', typeCheck: true,
+  theme: 'dark', fontSize: 14, tabSize: 2, wordWrap: false, minimap: false, vimMode: true, defaultLanguage: 'typescript', typeCheck: true,
   limits: { ...DEFAULT_LIMITS }, reviewIntervals: DEFAULT_SCHEDULER.intervals.join(','), backupIntervalHours: 24, backupKeep: 14, ai: { ...DEFAULT_AI },
 };
 
@@ -38,7 +39,7 @@ export function sanitize(s: Settings): Settings {
     theme: s.theme === 'light' ? 'light' : 'dark',
     fontSize: clamp(s.fontSize, 10, 28, 14),
     tabSize: clamp(s.tabSize, 1, 8, 2),
-    wordWrap: !!s.wordWrap, minimap: !!s.minimap,
+    wordWrap: !!s.wordWrap, minimap: !!s.minimap, vimMode: !!s.vimMode,
     defaultLanguage: s.defaultLanguage === 'javascript' ? 'javascript' : 'typescript',
     typeCheck: s.typeCheck !== false,
     limits: {

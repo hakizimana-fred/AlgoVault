@@ -1,7 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Finding, RunResult, TestResult } from '../../shared/types.ts';
 import { Findings } from './Findings.tsx';
 import { fmtMs, type ProblemSummary } from '../lib/api.ts';
+import { ExplanationBody, useCaseExplanation, type CaseWorkspace } from '../features/ai-mentor/components/CaseExplain.tsx';
+
+export interface CaseExplainer { problemId: number; getWorkspace: () => CaseWorkspace }
+const HOVER_MS = 600;
 
 export const fmtVal = (v: unknown, max = 2000): string => {
   if (v === undefined) return 'undefined';
@@ -20,11 +24,20 @@ const T_ICON: Record<string, { icon: string; cls: string; label: string }> = {
   timeout: { icon: '⏱', cls: 'text-warn', label: 'timeout' }, skipped: { icon: '–', cls: 'text-muted', label: 'not run' }, ran: { icon: '▸', cls: 'text-accent', label: 'ran' },
 };
 
-function Row({ r, defaultOpen }: { r: TestResult; defaultOpen: boolean }) {
+function Row({ r, defaultOpen, explainer }: { r: TestResult; defaultOpen: boolean; explainer?: CaseExplainer }) {
   const [open, setOpen] = useState(defaultOpen);
+  const [peek, setPeek] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const t = T_ICON[r.status]!;
+  const bad = r.status === 'failed' || r.status === 'error' || r.status === 'timeout';
+  const canExplain = !!explainer && bad;
+  const ex = useCaseExplanation(explainer?.problemId ?? 0, { index: r.index, name: r.name, status: r.status, input: fmtVal(r.input), expected: fmtVal(r.expected), actual: r.actual !== undefined ? fmtVal(r.actual) : undefined, error: r.error }, explainer?.getWorkspace ?? (() => ({ code: '', language: 'typescript' })));
+  useEffect(() => () => clearTimeout(timer.current), []);
+  // Hovering or focusing a failing case for a moment asks the mentor; leaving closes the popup but keeps the answer.
+  const enter = () => { if (!canExplain) return; clearTimeout(timer.current); timer.current = setTimeout(() => { ex.start(); setPeek(true); }, HOVER_MS); };
+  const leave = () => { clearTimeout(timer.current); setPeek(false); };
   return (
-    <li className="border-b border-line">
+    <li className="relative border-b border-line" onMouseEnter={enter} onMouseLeave={leave} onFocus={enter} onBlur={leave}>
       <button className="flex w-full items-center gap-2 px-2 py-1 text-left hover:bg-panel2" onClick={() => setOpen(!open)} aria-expanded={open}>
         <span className={`w-4 text-center font-bold ${t.cls}`} aria-hidden>{t.icon}</span>
         <span className="sr-only">{t.label}</span>
@@ -39,6 +52,13 @@ function Row({ r, defaultOpen }: { r: TestResult; defaultOpen: boolean }) {
           {r.actual !== undefined && <Field label={r.status === 'ran' ? 'Output' : 'Actual'} value={fmtVal(r.actual)} tone={r.status === 'failed' ? 'bad' : undefined} />}
           {r.error && <Field label={r.status === 'failed' ? 'Reason' : 'Error'} value={r.error} tone="bad" />}
           {r.stdout && <Field label="Stdout" value={r.stdout} />}
+          {canExplain && !peek && ex.state && <div className="rounded border border-line bg-panel2 p-2"><ExplanationBody state={ex.state} /></div>}
+          {canExplain && !ex.state && <button className="btn" onClick={() => { ex.start(); setPeek(true); }}>Explain why this fails</button>}
+        </div>
+      )}
+      {canExplain && peek && (
+        <div className="absolute left-8 right-2 top-full z-20 max-h-72 overflow-auto rounded border border-accent bg-panel p-2 text-[12px] shadow-lg" role="tooltip" aria-label={`Why case ${r.index + 1} fails`}>
+          <ExplanationBody state={ex.state} />
         </div>
       )}
     </li>
@@ -53,7 +73,7 @@ function Field({ label, value, tone }: { label: string; value: string; tone?: 'b
   );
 }
 
-export function ResultsPanel({ result, running, problem, kind, testsAreLocal, findings = [] }: { result: RunResult | null; running: 'run' | 'submit' | null; problem: ProblemSummary; kind: 'run' | 'submit' | null; testsAreLocal: number; findings?: Finding[] }) {
+export function ResultsPanel({ result, running, problem, kind, testsAreLocal, findings = [], explainer }: { explainer?: CaseExplainer; result: RunResult | null; running: 'run' | 'submit' | null; problem: ProblemSummary; kind: 'run' | 'submit' | null; testsAreLocal: number; findings?: Finding[] }) {
   if (running) return <div className="p-3 text-muted" role="status">{running === 'submit' ? 'Submitting' : 'Running'} in sandbox…</div>;
   if (!result) {
     return (
@@ -93,7 +113,7 @@ export function ResultsPanel({ result, running, problem, kind, testsAreLocal, fi
       )}
       {warns.length > 0 && <p className="border-b border-line p-3 text-warn">{warns.length} type-checker warning(s)</p>}
       <Findings key={`${result.wallMs}-${findings.map((f) => f.rule).join()}`} findings={findings} problemId={problem.id} />
-      <ul>{result.results.map((r) => <Row key={`${r.index}-${r.status}`} r={r} defaultOpen={r.index === firstBad || result.results.length === 1} />)}</ul>
+      <ul>{result.results.map((r) => <Row key={`${result.wallMs}-${r.index}-${r.status}`} r={r} explainer={explainer} defaultOpen={r.index === firstBad || result.results.length === 1} />)}</ul>
       {result.stdout && <div className="p-3"><Field label="Process output" value={result.stdout} /></div>}
       <p className="p-3 text-[11px] text-muted">Isolation: {result.isolation}</p>
     </div>

@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { initVimMode, VimMode } from 'monaco-vim';
 import { monaco } from '../lib/monaco.ts';
 import type { Diagnostic, Language } from '../../shared/types.ts';
 import type { Settings } from '../lib/api.ts';
@@ -14,6 +15,7 @@ export function CodeEditor({ modelKey, language, value, settings, markers, ...ha
   const h = useRef(handlers);
   h.current = handlers;
   const applying = useRef(false);
+  const status = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const ed = monaco.editor.create(host.current!, {
@@ -55,6 +57,14 @@ export function CodeEditor({ modelKey, language, value, settings, markers, ...ha
   }, [settings, modelKey, language]);
 
   useEffect(() => {
+    const ed = editor.current;
+    if (!ed || !settings.vimMode) return;
+    (VimMode as unknown as { Vim: { map(lhs: string, rhs: string, ctx: string): void } }).Vim.map('jk', '<Esc>', 'insert');
+    const vim = initVimMode(ed, status.current);
+    return () => { vim.dispose(); if (status.current) status.current.textContent = ''; };
+  }, [settings.vimMode]);
+
+  useEffect(() => {
     const m = editor.current?.getModel();
     if (!m) return;
     monaco.editor.setModelMarkers(m, 'algovault', markers.map((d) => ({
@@ -63,5 +73,10 @@ export function CodeEditor({ modelKey, language, value, settings, markers, ...ha
     })));
   }, [markers, modelKey, language]);
 
-  return <div ref={host} className="h-full w-full" data-testid="code-editor" />;
+  return (
+    <div className="flex h-full w-full flex-col">
+      <div ref={host} className="min-h-0 flex-1" data-testid="code-editor" />
+      <div ref={status} className={`px-2 font-mono text-xs text-muted ${settings.vimMode ? '' : 'hidden'}`} data-testid="vim-status" />
+    </div>
+  );
 }

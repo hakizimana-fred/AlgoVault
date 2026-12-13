@@ -23,7 +23,7 @@ export interface ReviewRow { problemId: number; dueDate: string; step: number; e
 export interface SubmissionSummary { id: number; kind: string; mode: string; language: string; status: string; passed: number; total: number; measuredMs: number | null; usedHints: boolean; createdAt: string }
 export interface SubmissionDetail extends SubmissionSummary { code: string; results: RunResult['results']; diagnostics: Diagnostic[]; message: string | null }
 export interface Settings {
-  theme: 'dark' | 'light'; fontSize: number; tabSize: number; wordWrap: boolean; minimap: boolean; defaultLanguage: Language; typeCheck: boolean;
+  theme: 'dark' | 'light'; fontSize: number; tabSize: number; wordWrap: boolean; minimap: boolean; vimMode: boolean; defaultLanguage: Language; typeCheck: boolean;
   limits: { perTestMs: number; totalMs: number; memoryMb: number; outputKb: number }; reviewIntervals: string; backupIntervalHours: number; backupKeep: number;
   ai: AiSettings;
 }
