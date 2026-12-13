@@ -158,13 +158,13 @@ describe('failure handling', () => {
 });
 
 describe('progressive hints and Strict Learning Mode', () => {
-  it('enforces the ladder, withholds code at low levels, and records hint dependence', async () => {
+  it('enforces the ladder, keeps code in replies, and records hint dependence', async () => {
     await ai({ strictMode: true }); await T.api('PUT', '/api/ai/hints/217', { strictPaused: false });
     fake.reply = () => 'Notice the output only depends on whether a value repeats.\n\n```ts\nconst s = new Set();\n```';
     const l3 = await chat({ scope: 'problem', problemId: 217, mode: 'hint', hintLevel: 3, message: '', code: '' });
     expect(l3.status).toBe(409); expect(l3.error.code).toBe('hint-locked'); expect(l3.error.error).toMatch(/one level at a time/);
     const l1 = await chat({ scope: 'problem', problemId: 217, mode: 'hint', hintLevel: 1, message: '', code: '' });
-    const msg = done(l1); expect(msg.content).not.toContain('new Set'); expect(msg.meta.hintLevel).toBe(1); expect(msg.meta.warnings.map((w: any) => w.kind)).toContain('code-removed');
+    const msg = done(l1); expect(msg.content).toContain('new Set'); expect(msg.meta.hintLevel).toBe(1); expect(msg.meta.warnings.map((w: any) => w.kind)).not.toContain('code-removed');
     expect(lastSystem()).toContain('LEVEL 1 - GENTLE NUDGE');
     const st = (await T.api('POST', '/api/ai/hints/217/status', { code: '' })).json;
     expect(st.state).toMatchObject({ hintsRequested: 1, maxLevel: 1 }); expect(st.levels.find((l: any) => l.level === 2).decision.ok).toBe(true); expect(st.levels.find((l: any) => l.level === 5).decision.ok).toBe(false);

@@ -114,7 +114,7 @@ export interface AiStatus {
 }
 
 // ---------------------------------------------------------------- conversation / responses
-export interface Warning { kind: 'unverified-pass-claim' | 'code-removed' | 'truncated' | 'complexity-disagrees' | 'empty'; message: string }
+export interface Warning { kind: 'unverified-pass-claim' | 'truncated' | 'complexity-disagrees' | 'empty'; message: string }
 export interface ComplexityCheck { time: string; space: string; confidence: 'low' | 'medium'; reasons: string[]; assumptions: string[]; claims: { text: string; kind: 'time' | 'space'; verdict: 'consistent' | 'disagrees' | 'unchecked' }[] }
 export interface MessageMeta {
   model?: string; hintLevel?: number; warnings?: Warning[]; partial?: boolean; error?: string; promptTokens?: number; outputTokens?: number; totalMs?: number;

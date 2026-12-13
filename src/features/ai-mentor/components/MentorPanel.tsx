@@ -47,6 +47,8 @@ export function MentorPanel({ scope, problemId, topic = '', defaultMode, modes, 
     if (ok) { setText(''); setLadderKey((k) => k + 1); }
     return ok;
   };
+  // In Hints mode the ladder buttons deliver hints; a typed question goes out as an Ask turn (the strict-mode prompt still applies).
+  const sendText = () => { if (busy || !ready || (!text.trim() && mode !== 'review')) return; void submit(text, mode === 'hint' ? { mode: 'ask' } : {}); };
   const askHint = async (level: number, confirm: boolean, approach: string) => { const ok = await submit(text, { mode: 'hint', hintLevel: level, confirmSolution: confirm, approach }); if (ok) onAssisted?.(); };
   const checkClaim = async () => {
     setClaimErr(''); setClaimOut(null);
@@ -113,10 +115,10 @@ export function MentorPanel({ scope, problemId, topic = '', defaultMode, modes, 
       )}
 
       {mode !== 'dp' && (
-        <form className="sticky bottom-0 flex items-end gap-1 bg-panel pt-1" onSubmit={(e) => { e.preventDefault(); if (mode !== 'hint' && (text.trim() || mode === 'review')) void submit(text); }}>
-          <textarea className="input !font-sans flex-1" rows={2} aria-label="Message to the mentor" value={text} disabled={!ready} onChange={(e) => setText(e.target.value)} placeholder={mode === 'hint' ? 'Optional: say where you are stuck, then pick a level above' : mode === 'review' ? 'Optional: what should the review focus on?' : (PLACEHOLDER[mode] ?? 'Ask the mentor…')}
-            onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && mode !== 'hint') { e.preventDefault(); if (text.trim() || mode === 'review') void submit(text); } }} />
-          {busy ? <button type="button" className="btn" onClick={chat.cancel}>Stop</button> : mode === 'hint' ? null : <button className="btn btn-primary" disabled={!ready || (!text.trim() && mode !== 'review')} title="Ctrl+Enter">{mode === 'review' ? 'Review my code' : 'Send'}</button>}
+        <form className="sticky bottom-0 flex items-end gap-1 bg-panel pt-1" onSubmit={(e) => { e.preventDefault(); sendText(); }}>
+          <textarea className="input !font-sans min-w-0 flex-1" rows={2} aria-label="Message to the mentor" value={text} disabled={!ready} onChange={(e) => setText(e.target.value)} placeholder={mode === 'hint' ? 'Ask a question, or say where you are stuck and pick a hint level above' : mode === 'review' ? 'Optional: what should the review focus on?' : (PLACEHOLDER[mode] ?? 'Ask the mentor…')}
+            onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); sendText(); } }} />
+          {busy ? <button type="button" className="btn shrink-0" onClick={chat.cancel}>Stop</button> : <button className="btn btn-primary shrink-0" disabled={!ready || (!text.trim() && mode !== 'review')} title="Ctrl+Enter">{mode === 'review' ? 'Review my code' : 'Send'}</button>}
         </form>
       )}
       {mode === 'dp' && busy && <button type="button" className="btn self-start" onClick={chat.cancel}>Stop</button>}

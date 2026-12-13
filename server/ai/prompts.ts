@@ -1,5 +1,5 @@
 // Prompt templates. Every mode has a short, specific contract; the application (not the model) enforces the important parts
-// afterwards in validate.ts (no code at low hint levels, no unverified "tests pass" claims, complexity cross-check).
+// afterwards in validate.ts (no unverified "tests pass" claims, complexity cross-check).
 import { levelInfo, type ExplainLevel, type MentorMode } from '../../shared/ai.ts';
 
 export const BASE_RULES = `You are AlgoVault Mentor, a local algorithms tutor running on the learner's own computer. You help one learner get better at data structures and algorithms. Your success is measured by how much less they need you over time, not by how fast they get an answer.

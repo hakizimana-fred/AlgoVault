@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import type { ModelDetails, ModelInfo } from '../../shared/ai.ts';
 import { AiError, ThinkFilter, registerProvider, type AiProvider, type ChatChunk, type ChatRequest, type PullProgress, type RuntimeProbe } from './provider.ts';
@@ -62,7 +63,8 @@ export const ollama: AiProvider = {
     'Download a model once, for example: ollama pull qwen2.5-coder:7b. Models are several GB; AlgoVault never downloads one without you asking.',
     'After the download, everything works with no internet connection.',
   ],
-  installed: () => findExecutable('ollama'),
+  // The user-level install (~/.local/share/algovault/ollama) is not on PATH, so look there too.
+  installed: () => findExecutable('ollama') || existsSync(join(homedir(), '.local/share/algovault/ollama/runtime/bin/ollama')),
 
   async probe(endpoint, signal): Promise<RuntimeProbe> {
     try {

@@ -1,5 +1,5 @@
 // Post-generation validation. The model is asked to follow the mode contract, but the application checks the result itself:
-// hint levels cannot leak code, "all tests pass" claims need runner confirmation, complexity claims are cross-checked.
+// "all tests pass" claims need runner confirmation, complexity claims are cross-checked.
 import type { ComplexityCheck, MentorMode, Warning } from '../../shared/ai.ts';
 import { crossCheck, type StaticComplexity } from './static-complexity.ts';
 
@@ -11,23 +11,6 @@ export function codeBlocks(text: string): Block[] {
   const out: Block[] = []; const re = /```([^\n`]*)\n([\s\S]*?)(```|$)/g; let m: RegExpExecArray | null;
   while ((m = re.exec(text))) { out.push({ start: m.index, end: m.index + m[0].length, lang: m[1]!.trim().toLowerCase(), body: m[2]! }); if (m[0].length === 0) re.lastIndex++; }
   return out;
-}
-
-const PSEUDO = new Set(['', 'text', 'txt', 'pseudocode', 'pseudo', 'plaintext']);
-/** Returns the maximum number of code lines allowed in a block for this mode, or 0 when no code is allowed. */
-function lineLimit(o: ValidateOpts, lang: string): number {
-  if (o.mode === 'hint') {
-    const l = o.hintLevel ?? 1;
-    if (l <= 4) return 0;
-    if (l === 5) return PSEUDO.has(lang) ? 40 : 0;
-    if (l === 6) return 120;
-    return 10;
-  }
-  if (o.mode === 'socratic') return 6;
-  if (o.mode === 'debug') return o.strict ? 8 : 20;
-  if (o.mode === 'review') return 120;
-  if (o.mode === 'visual') return 0;
-  return 60;
 }
 
 const PASS_SENTENCE = /\b(all|every)\b[^.!?\n]{0,40}\b(tests?|test cases?|cases)\b[^.!?\n]{0,20}\bpass(es|ed|ing)?\b|\b(your|this|the)\s+(code|solution|implementation|program)\s+(now\s+)?(is\s+|looks\s+|appears\s+to\s+be\s+|seems\s+)?(correct|accepted|passing|passes|right)\b|\b(passes|passed)\s+(all|every)\b/i;
@@ -47,16 +30,6 @@ export function validateResponse(raw: string, o: ValidateOpts): Validated {
     const idx = text.search(/^\s*#{0,4}\s*\**ALTERNATIVE\**\s*:?\s*$/m);
     if (idx >= 0) { const b = codeBlocks(text.slice(idx))[0]; if (b) { alternative = { code: b.body.replace(/\n$/, '') }; text = (text.slice(0, idx + b.start) + '*(the alternative is shown in the comparison below; it has not been run)*' + text.slice(idx + b.end)).trim(); } }
   }
-
-  let removed = 0;
-  const blocks = codeBlocks(text).reverse();
-  for (const b of blocks) {
-    if (alternative && b.body.trim() === alternative.code.trim()) continue;
-    const limit = lineLimit(o, b.lang);
-    const lines = b.body.replace(/\n$/, '').split('\n').length;
-    if (lines > limit) { text = text.slice(0, b.start) + `*(code omitted: ${limit === 0 ? 'this mode and level do not include code' : `blocks longer than ${limit} lines are not shown in this mode`})*` + text.slice(b.end); removed++; }
-  }
-  if (removed) warnings.push({ kind: 'code-removed', message: `${removed} code block${removed > 1 ? 's were' : ' was'} removed because ${o.mode === 'hint' ? `hint level ${o.hintLevel ?? 1} does not include code` : 'this mode keeps you writing the code'}. Ask for a higher level if you want it.` });
 
   if (!o.confirmedPass) {
     const claims = findPassClaims(text);

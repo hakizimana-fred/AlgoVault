@@ -63,15 +63,12 @@ describe('streaming helpers', () => {
 });
 
 describe('response validation', () => {
-  it('removes code from low hint levels and says why', () => {
-    const v = validateResponse('Think about lookups.\n\n```ts\nconst m = new Map();\n```\nGood luck.', { mode: 'hint', hintLevel: 2, strict: true, confirmedPass: false });
-    expect(v.text).not.toContain('new Map'); expect(v.warnings.some((w) => w.kind === 'code-removed')).toBe(true);
-  });
-  it('level 5 keeps pseudocode but not real code; level 6 keeps code', () => {
-    const pseudo = '```text\nfor each x: look up target-x\n```';
-    expect(validateResponse(pseudo, { mode: 'hint', hintLevel: 5, strict: true, confirmedPass: false }).text).toContain('look up');
-    expect(validateResponse('```ts\nlet a = 1;\n```', { mode: 'hint', hintLevel: 5, strict: true, confirmedPass: false }).text).not.toContain('let a');
-    expect(validateResponse('```ts\nlet a = 1;\n```', { mode: 'hint', hintLevel: 6, strict: true, confirmedPass: false }).text).toContain('let a');
+  it('never strips code blocks from a reply, at any hint level', () => {
+    const reply = 'Think about lookups.\n\n```ts\nconst m = new Map();\n```\nGood luck.';
+    for (const hintLevel of [1, 2, 5, 6]) {
+      const v = validateResponse(reply, { mode: 'hint', hintLevel, strict: true, confirmedPass: false });
+      expect(v.text).toContain('new Map'); expect(v.warnings).toEqual([]);
+    }
   });
   it('flags "all tests pass" claims unless the runner confirmed them; ignores hedged sentences', () => {
     expect(findPassClaims('Nice. Your solution passes all tests now.')).toHaveLength(1);
