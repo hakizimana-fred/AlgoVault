@@ -100,6 +100,25 @@ describe('chat: streaming, persistence, context', () => {
     await chat({ scope: 'problem', problemId: 1, mode: 'ask', message: 'Is it right?', code: WRONG + '\n// edited' });
     expect(lastSystem()).toContain('EARLIER code');
   });
+  it('marks earlier replies as outdated once the code changes, so the model does not echo them', async () => {
+    const lastChat = () => [...fake.requests].reverse().find((q) => q.path === '/api/chat')!.body.messages as { role: string; content: string }[];
+    fake.reply = () => 'Your loop never checks the complement.';
+    await chat({ scope: 'problem', problemId: 1, mode: 'ask', message: 'Why does it fail?', code: WRONG });
+    await chat({ scope: 'problem', problemId: 1, mode: 'ask', message: 'Why does it fail?', code: WRONG });
+    expect(lastChat().find((m) => m.role === 'assistant')!.content).not.toContain('OLDER'); // same code: history is used as is
+    expect(lastSystem()).not.toContain('changed their code since your previous reply');
+    await chat({ scope: 'problem', problemId: 1, mode: 'ask', message: 'Why does it fail?', code: GOOD_TWO_SUM });
+    const msgs = lastChat();
+    expect(msgs.filter((m) => m.role === 'assistant').every((m) => m.content.startsWith('[Written for an OLDER version'))).toBe(true);
+    expect(lastSystem()).toContain('changed their code since your previous reply'); expect(lastSystem()).toContain('const m = new Map');
+  });
+  it('noHistory sends a one-shot question without earlier turns', async () => {
+    fake.reply = () => 'Because of the off-by-one.';
+    await chat({ scope: 'problem', problemId: 1, mode: 'ask', message: 'first', code: WRONG });
+    await chat({ scope: 'problem', problemId: 1, mode: 'debug', message: 'Explain case 2', code: WRONG, noHistory: true });
+    const msgs = [...fake.requests].reverse().find((q) => q.path === '/api/chat')!.body.messages as { role: string }[];
+    expect(msgs.map((m) => m.role)).toEqual(['system', 'user']);
+  });
   it('keeps conversations separate per problem and lets the learner export and delete them', async () => {
     fake.reply = () => 'Check duplicates with a Set.';
     await chat({ scope: 'problem', problemId: 217, mode: 'ask', message: 'Idea?', code: '' });

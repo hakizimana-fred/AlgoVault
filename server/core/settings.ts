@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { DEFAULT_LIMITS, type Limits } from '../../shared/types.ts';
+import { DEFAULT_LIMITS, LANGUAGES, type Language, type Limits } from '../../shared/types.ts';
 import { DEFAULT_AI, loopbackEndpoint, sanitizeAi, type AiSettings } from '../../shared/ai.ts';
 import { HttpError } from './progress.ts';
 import { DEFAULT_SCHEDULER, parseIntervals, type SchedulerConfig } from './scheduler.ts';
@@ -11,7 +11,7 @@ export interface Settings {
   wordWrap: boolean;
   minimap: boolean;
   vimMode: boolean;
-  defaultLanguage: 'typescript' | 'javascript';
+  defaultLanguage: Language;
   typeCheck: boolean;
   limits: Limits;
   reviewIntervals: string; // "1,3,7,14"
@@ -40,7 +40,7 @@ export function sanitize(s: Settings): Settings {
     fontSize: clamp(s.fontSize, 10, 28, 14),
     tabSize: clamp(s.tabSize, 1, 8, 2),
     wordWrap: !!s.wordWrap, minimap: !!s.minimap, vimMode: !!s.vimMode,
-    defaultLanguage: s.defaultLanguage === 'javascript' ? 'javascript' : 'typescript',
+    defaultLanguage: LANGUAGES.includes(s.defaultLanguage) ? s.defaultLanguage : 'typescript',
     typeCheck: s.typeCheck !== false,
     limits: {
       perTestMs: clamp(s.limits.perTestMs, 100, 30000, DEFAULT_LIMITS.perTestMs),

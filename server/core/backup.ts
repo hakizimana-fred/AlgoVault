@@ -72,7 +72,7 @@ export function exportSolutionsMarkdown(db: DatabaseSync): string {
     const r = byId.get(p.id);
     if (!r) continue;
     if (p.topic !== topic) { topic = p.topic; out += `\n## ${topic}\n`; }
-    out += `\n### ${p.id}. ${p.title} (${p.difficulty}) — ${r.status}\n${p.url}\n\n\`\`\`${r.language === 'typescript' ? 'ts' : 'js'}\n${r.code.trimEnd()}\n\`\`\`\n`;
+    out += `\n### ${p.id}. ${p.title} (${p.difficulty}) — ${r.status}\n${p.url}\n\n\`\`\`${r.language === 'typescript' ? 'ts' : r.language === 'python' ? 'python' : 'js'}\n${r.code.trimEnd()}\n\`\`\`\n`;
   }
   return out;
 }

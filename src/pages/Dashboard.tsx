@@ -31,6 +31,7 @@ export function Dashboard() {
         <Stat label="Independent" value={d.solvedIndependent} />
         <Stat label="With hints" value={d.solvedHints} />
         <Stat label="Reviews due" value={d.reviewsDue} />
+        {d.languages && <Stat label="In Python" value={`${d.languages.counts.python} / ${d.solvedUnique}`} hint={`Problems solved in Python out of all solved. ${d.languages.pythonTodo} solved elsewhere still need a Python solution.`} />}
         <Stat label="Streak (days)" value={d.streak.current} hint={`Longest: ${d.streak.longest}. A day counts if you ran/submitted code or did a review.`} />
         <Stat label="Time on problems" value={fmtDuration(d.totalSeconds)} hint="Only active, focused time is counted" />
       </div>

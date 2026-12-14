@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { TOPICS } from '../../shared/types.ts';
+import { LANGUAGES, TOPICS, type Language } from '../../shared/types.ts';
 import { getContent } from './catalog.ts';
 import { dueReviews, listProblems, type ProblemRow } from './progress.ts';
 import { addDays, localDate } from './scheduler.ts';
@@ -12,6 +12,8 @@ export interface Dashboard {
   weakTopics: { topic: string; submits: number; acceptedRate: number; hintSolves: number; solved: number }[];
   next: { problemId: number; title: string; reason: string } | null;
   totalSeconds: number;
+  /** problems solved per language, and how many solved ones still lack a Python solution */
+  languages: { counts: Record<Language, number>; pythonTodo: number };
 }
 
 /** Days with at least one submission or review count towards the streak (local time). */
@@ -74,5 +76,9 @@ export function buildDashboard(db: DatabaseSync, today = localDate()): Dashboard
     solvedIndependent: problems.filter((p) => p.status === 'solved_independent').length, solvedHints: problems.filter((p) => p.status === 'solved_hints').length, solvedUnique: solved.length,
     reviewsDue: due.length, streak: computeStreak(activityDays(db), today), recent, topics, weakTopics,
     next: recommendNext(problems, hasTests, due.map((d) => d.problemId)), totalSeconds: problems.reduce((s, p) => s + p.secondsSpent, 0),
+    languages: {
+      counts: Object.fromEntries(LANGUAGES.map((l) => [l, problems.filter((p) => p.solvedIn.includes(l)).length])) as Record<Language, number>,
+      pythonTodo: problems.filter((p) => p.solvedIn.length > 0 && !p.solvedIn.includes('python')).length,
+    },
   };
 }

@@ -119,7 +119,7 @@ export interface ComplexityCheck { time: string; space: string; confidence: 'low
 export interface MessageMeta {
   model?: string; hintLevel?: number; warnings?: Warning[]; partial?: boolean; error?: string; promptTokens?: number; outputTokens?: number; totalMs?: number;
   context?: { sections: { name: string; chars: number; truncated: boolean }[]; approxTokens: number; stale: boolean; ground: string };
-  plan?: VisualPlan; alternative?: { code: string }; complexity?: ComplexityCheck; explain?: ExplainLevel; topic?: string;
+  codeHash?: string; plan?: VisualPlan; alternative?: { code: string }; complexity?: ComplexityCheck; explain?: ExplainLevel; topic?: string;
 }
 export interface ChatMessage { id: number; role: 'user' | 'assistant'; mode: MentorMode; content: string; meta: MessageMeta; createdAt: string }
 export interface Conversation { id: number; scope: Scope; problemId: number | null; topic: string; title: string; createdAt: string; updatedAt: string; messageCount?: number }

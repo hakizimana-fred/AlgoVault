@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import type { Diagnostic, Language, RunResult } from '../../shared/types.ts';
+import { LANGUAGES, type Diagnostic, type Language, type RunResult } from '../../shared/types.ts';
 import { addDays, applyRating, firstReview, localDate, type Rating, type ReviewState, type SchedulerConfig } from './scheduler.ts';
 
 export type ProblemStatus = 'unseen' | 'attempted' | 'solved_independent' | 'solved_hints';
@@ -10,13 +10,15 @@ export interface ProblemRow {
   status: ProblemStatus; bookmarked: boolean; runs: number; submits: number; acceptedSubmits: number;
   lastActivityAt: string | null; firstSolvedAt: string | null; secondsSpent: number;
   reviewDue: string | null; reviewStep: number | null;
+  /** languages with an accepted practice submission, in LANGUAGES order */
+  solvedIn: Language[];
 }
 
 const SUMMARY_SQL = `
 SELECT p.*, COALESCE(st.bookmarked,0) AS bookmarked, COALESCE(st.seconds_spent,0) AS seconds_spent,
   COALESCE(s.runs,0) AS runs, COALESCE(s.submits,0) AS submits, COALESCE(s.acc,0) AS acc,
   COALESCE(s.acc_indep,0) AS acc_indep, COALESCE(s.acc_hint,0) AS acc_hint,
-  s.last_at AS last_at, s.first_solved AS first_solved, r.due_date AS review_due, r.step AS review_step
+  s.last_at AS last_at, s.first_solved AS first_solved, s.solved_langs AS solved_langs, r.due_date AS review_due, r.step AS review_step
 FROM problems p
 LEFT JOIN problem_state st ON st.problem_id = p.id
 LEFT JOIN (
@@ -26,7 +28,8 @@ LEFT JOIN (
     SUM(kind='submit' AND status='ACCEPTED' AND used_hints=0 AND mode='practice') AS acc_indep,
     SUM(kind='submit' AND status='ACCEPTED' AND used_hints=1 AND mode='practice') AS acc_hint,
     MAX(created_at) AS last_at,
-    MIN(CASE WHEN kind='submit' AND status='ACCEPTED' AND mode='practice' THEN created_at END) AS first_solved
+    MIN(CASE WHEN kind='submit' AND status='ACCEPTED' AND mode='practice' THEN created_at END) AS first_solved,
+    GROUP_CONCAT(DISTINCT CASE WHEN kind='submit' AND status='ACCEPTED' AND mode='practice' THEN language END) AS solved_langs
   FROM submissions GROUP BY problem_id) s ON s.problem_id = p.id
 LEFT JOIN reviews r ON r.problem_id = p.id`;
 
@@ -40,6 +43,7 @@ function toRow(r: Raw): ProblemRow {
     status: indep > 0 ? 'solved_independent' : hint > 0 ? 'solved_hints' : attempted ? 'attempted' : 'unseen',
     bookmarked: !!r.bookmarked, runs: Number(r.runs), submits: Number(r.submits), acceptedSubmits: Number(r.acc),
     lastActivityAt: (r.last_at as string | null) ?? null, firstSolvedAt: (r.first_solved as string | null) ?? null, secondsSpent: Number(r.seconds_spent),
+    solvedIn: LANGUAGES.filter((l) => String(r.solved_langs ?? '').split(',').includes(l)),
     reviewDue: (r.review_due as string | null) ?? null, reviewStep: r.review_step === null || r.review_step === undefined ? null : Number(r.review_step),
   };
 }

@@ -189,7 +189,7 @@ describe('security of the local service', () => {
   });
   it('rejects unknown problems and bad input', async () => {
     expect((await api('GET', '/api/problems/99999')).status).toBe(404);
-    expect((await api('POST', '/api/problems/1/run', { language: 'python', code: 'x' })).status).toBe(400);
+    expect((await api('POST', '/api/problems/1/run', { language: 'cobol', code: 'x' })).status).toBe(400);
     expect((await api('POST', '/api/problems/99999/run', { language: 'typescript', code: 'x' })).status).toBe(404);
   });
 });

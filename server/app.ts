@@ -2,7 +2,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, normalize } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
-import type { Finding, Language, RunResult, TestCase } from '../shared/types.ts';
+import { LANGUAGES, type Finding, type Language, type RunResult, type TestCase } from '../shared/types.ts';
 import { CATALOG } from '../catalog/problems.ts';
 import { autoBackupIfDue, exportAll, exportSolutionsMarkdown, restoreAll } from './core/backup.ts';
 import { getContent, loadContent } from './core/catalog.ts';
@@ -29,7 +29,8 @@ import { coachFor, referenceFor } from '../shared/coach.ts';
 import { handleAi } from './ai/api.ts';
 import { aiHintUsed } from './ai/hints.ts';
 import ts from 'typescript';
-import { detectIsolation, isolationLabel } from './exec/sandbox.ts';
+import { detectIsolation, isolationLabel, pythonAvailable } from './exec/sandbox.ts';
+import { pythonStarter } from './exec/python-starter.ts';
 
 export interface AppOptions { db: DatabaseSync; dbPath: string; port: number; uiDir?: string; devOrigins?: string[]; startupNotice?: string }
 
@@ -71,8 +72,7 @@ function stripTypes(starter: string): string {
   return ts.transpileModule(starter, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None, removeComments: false } }).outputText;
 }
 
-const LANGS: Language[] = ['typescript', 'javascript'];
-const asLang = (v: unknown): Language => { if (!LANGS.includes(v as Language)) throw new HttpError(400, 'language must be typescript or javascript'); return v as Language; };
+const asLang = (v: unknown): Language => { if (!LANGUAGES.includes(v as Language)) throw new HttpError(400, `language must be one of: ${LANGUAGES.join(', ')}`); return v as Language; };
 const asInt = (v: string | undefined): number => { const n = Number(v); if (!Number.isInteger(n)) throw new HttpError(400, 'Bad id'); return n; };
 
 export function createApp(opts: AppOptions): Server {
@@ -119,7 +119,8 @@ export function createApp(opts: AppOptions): Server {
       review = pg.getReview(db, id);
     }
     // Diagnose only real test outcomes on the problem's own suite; custom-input runs have no expected values.
-    const findings = Array.isArray(body.custom) ? [] : diagnose({ code, spec: content.spec, run: result });
+    // The static rules read TypeScript syntax, so Python gets the run-based findings only.
+    const findings = Array.isArray(body.custom) ? [] : diagnose({ code: language === 'python' ? '' : code, spec: content.spec, run: result });
     if (findings.length) ls.saveFindings(db, submissionId, findings);
     return { result, submissionId, review, findings };
   }
@@ -136,6 +137,7 @@ export function createApp(opts: AppOptions): Server {
     if (path === '/api/status' && m === 'GET') {
       return send(res, 200, {
         app: 'AlgoVault', version: '0.1.0', dataDir: dataDir(), dbPath: opts.dbPath, backupDir: backupDir(), isolation: isolationLabel(detectIsolation()),
+        python: pythonAvailable(),
         isolated: detectIsolation() === 'bwrap', node: process.version, notice: opts.startupNotice ?? null, problemsWithTests: Object.keys(loadContent()).length, today: localDate(),
       });
     }
@@ -149,7 +151,7 @@ export function createApp(opts: AppOptions): Server {
       return send(res, 200, {
         problem: row,
         statement: (db.prepare('SELECT body, source, updated_at FROM statements WHERE problem_id = ?').get(id) as Record<string, string> | undefined) ?? null,
-        content: content ? { summary: content.summary, starterJs: stripTypes(content.starter), hints: content.hints, constraints: content.constraints, spec: content.spec, starter: content.starter, tests: content.tests.map((t, i) => ({ index: i, name: t.name, input: t.input, expected: t.expected })) } : null,
+        content: content ? { summary: content.summary, starterJs: stripTypes(content.starter), starterPy: pythonStarter(content), hints: content.hints, constraints: content.constraints, spec: content.spec, starter: content.starter, tests: content.tests.map((t, i) => ({ index: i, name: t.name, input: t.input, expected: t.expected })) } : null,
         drafts, notes: pg.getNotes(db, id), review: pg.getReview(db, id) ?? null,
       });
     }
@@ -170,6 +172,7 @@ export function createApp(opts: AppOptions): Server {
       const b = (await readBody(req, 400_000)) as Record<string, unknown>;
       const code = String(b.code ?? '');
       if (code.length > 200_000) throw new HttpError(413, 'Source code too large');
+      if (b.language === 'python') throw new HttpError(409, 'Step-by-step tracing is available for TypeScript and JavaScript only.');
       let test: TestCase;
       if (b.custom !== undefined) test = { name: 'Custom input', input: b.custom, expected: null, noExpected: true };
       else { const i = Number(b.index ?? 0); const t = content.tests[i]; if (!Number.isInteger(i) || !t) throw new HttpError(400, 'No such test index'); test = t; }

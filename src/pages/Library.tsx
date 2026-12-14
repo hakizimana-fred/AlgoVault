@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { TOPICS } from '../../shared/types.ts';
+import { LANGUAGES, LANGUAGE_LABEL, LANGUAGE_SHORT, TOPICS, type Language } from '../../shared/types.ts';
 import { api, fmtDuration, type ProblemSummary } from '../lib/api.ts';
 import { problemLink } from '../lib/useRoute.ts';
 import { localDate } from '../lib/dates.ts';
@@ -15,6 +15,7 @@ export function Library() {
   const [diff, setDiff] = useState('');
   const [status, setStatus] = useState('');
   const [review, setReview] = useState('');
+  const [lang, setLang] = useState('');
   const [marked, setMarked] = useState(false);
   const search = useRef<HTMLInputElement>(null);
   useEffect(() => { api.problems().then(setAll).catch((e: Error) => setErr(e.message)); }, []);
@@ -35,10 +36,12 @@ export function Library() {
       if (review === 'due' && !(p.reviewDue && p.reviewDue <= today)) return false;
       if (review === 'scheduled' && !p.reviewDue) return false;
       if (review === 'none' && p.reviewDue) return false;
+      if (lang === 'py-todo' && !(p.solvedIn.length > 0 && !p.solvedIn.includes('python'))) return false;
+      if (lang && lang !== 'py-todo' && !p.solvedIn.includes(lang as Language)) return false;
       if (marked && !p.bookmarked) return false;
       return true;
     });
-  }, [all, q, topic, diff, status, review, marked, today]);
+  }, [all, q, topic, diff, status, review, lang, marked, today]);
   if (err) return <div className="p-4 text-bad" role="alert">{err}</div>;
   if (!all) return <div className="p-4 text-muted">Loading…</div>;
   return (
@@ -50,12 +53,13 @@ export function Library() {
         <select className="input" aria-label="Completion status" value={status} onChange={(e) => setStatus(e.target.value)}>
           <option value="">Any status</option><option value="unseen">Not started</option><option value="attempted">Attempted</option><option value="unsolved">Unsolved</option><option value="solved">Solved</option><option value="solved_independent">Solved independently</option><option value="solved_hints">Solved with hints</option></select>
         <select className="input" aria-label="Review status" value={review} onChange={(e) => setReview(e.target.value)}><option value="">Any review state</option><option value="due">Review due</option><option value="scheduled">In review schedule</option><option value="none">Not scheduled</option></select>
+        <select className="input" aria-label="Language solved in" value={lang} onChange={(e) => setLang(e.target.value)}><option value="">Any language</option><option value="py-todo">Solved, but not in Python yet</option>{LANGUAGES.map((l) => <option key={l} value={l}>Solved in {LANGUAGE_LABEL[l]}</option>)}</select>
         <label className="flex items-center gap-1"><input type="checkbox" checked={marked} onChange={(e) => setMarked(e.target.checked)} />Bookmarked</label>
         <span className="ml-auto text-muted">{rows.length} of {all.length}</span>
       </div>
       <div className="min-h-0 flex-1 overflow-auto bg-panel">
         <table className="dt">
-          <thead><tr><th style={{ width: 28 }} /><th style={{ width: 56 }}>ID</th><th>Title</th><th>Topic</th><th>Difficulty</th><th className="text-right">Submits</th><th className="text-right">Time</th><th>Review</th><th>Tests</th></tr></thead>
+          <thead><tr><th style={{ width: 28 }} /><th style={{ width: 56 }}>ID</th><th>Title</th><th>Topic</th><th>Difficulty</th><th className="text-right">Submits</th><th className="text-right">Time</th><th>Solved in</th><th>Review</th><th>Tests</th></tr></thead>
           <tbody>
             {rows.map((p) => (
               <tr key={p.id}>
@@ -66,11 +70,12 @@ export function Library() {
                 <td className={`diff-${p.difficulty}`}>{p.difficulty}</td>
                 <td className="mono text-right">{p.submits || ''}</td>
                 <td className="mono text-right text-muted">{p.secondsSpent ? fmtDuration(p.secondsSpent) : ''}</td>
+                <td className="mono text-[11px]">{p.solvedIn.map((x) => <span key={x} className="mr-1 text-ok" title={LANGUAGE_LABEL[x]}>{LANGUAGE_SHORT[x]}</span>)}</td>
                 <td className={p.reviewDue && p.reviewDue <= today ? 'text-warn' : 'text-muted'}>{p.reviewDue ? (p.reviewDue <= today ? 'due' : p.reviewDue) : ''}</td>
                 <td className={p.hasTests ? 'text-ok' : 'text-muted'}>{p.hasTests ? '✓' : '—'}</td>
               </tr>
             ))}
-            {rows.length === 0 && <tr><td colSpan={9} className="p-4 text-center text-muted">No problems match these filters.</td></tr>}
+            {rows.length === 0 && <tr><td colSpan={10} className="p-4 text-center text-muted">No problems match these filters.</td></tr>}
           </tbody>
         </table>
       </div>

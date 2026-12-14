@@ -30,7 +30,7 @@ export function Settings({ settings, onChange }: { settings: S; onChange: (s: S)
         <Row label="Word wrap"><input type="checkbox" checked={settings.wordWrap} onChange={(e) => void patch({ wordWrap: e.target.checked })} /></Row>
         <Row label="Minimap"><input type="checkbox" checked={settings.minimap} onChange={(e) => void patch({ minimap: e.target.checked })} /></Row>
         <Row label="Vim keybindings" hint="Modal editing in the code editor. Typing jk in insert mode returns to normal mode."><input type="checkbox" checked={settings.vimMode} onChange={(e) => void patch({ vimMode: e.target.checked })} /></Row>
-        <Row label="Default language"><select className="input" value={settings.defaultLanguage} onChange={(e) => void patch({ defaultLanguage: e.target.value as S['defaultLanguage'] })}><option value="typescript">TypeScript</option><option value="javascript">JavaScript</option></select></Row>
+        <Row label="Default language"><select className="input" value={settings.defaultLanguage} onChange={(e) => void patch({ defaultLanguage: e.target.value as S['defaultLanguage'] })}><option value="typescript">TypeScript</option><option value="javascript">JavaScript</option><option value="python">Python</option></select></Row>
         <Row label="Type-check TypeScript" hint="Type errors are shown but do not block running."><input type="checkbox" checked={settings.typeCheck} onChange={(e) => void patch({ typeCheck: e.target.checked })} /></Row>
       </Section>
       <Section title="Execution limits">

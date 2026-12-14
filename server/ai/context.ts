@@ -5,6 +5,8 @@ import type { DatabaseSync } from 'node:sqlite';
 import ts from 'typescript';
 import type { MentorMode } from '../../shared/ai.ts';
 import { getContent } from '../core/catalog.ts';
+import { pythonStarter } from '../exec/python-starter.ts';
+import type { ProblemContent } from '../../shared/types.ts';
 import * as pg from '../core/progress.ts';
 import { buildLearningSummary } from '../learn/analytics.ts';
 import { skillsOfProblem, type Skill } from '../learn/model.ts';
@@ -105,8 +107,8 @@ export function buildContext(inp: ContextInput, budgetChars: number, nonce = ran
 // ---------------------------------------------------------------- gathering from the local database
 const sameCode = (a: string, b: string): boolean => a.replace(/\s+$/gm, '').trim() === b.replace(/\s+$/gm, '').trim();
 const jsOf = (starter: string): string => ts.transpileModule(starter, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None } }).outputText;
-/** True when the code is still one of the untouched starters (TypeScript or its JavaScript form). */
-const isStarter = (code: string, starter: string): boolean => sameCode(code, starter) || sameCode(code, jsOf(starter));
+/** True when the code is still one of the untouched starters (TypeScript, its JavaScript form, or the Python one). */
+const isStarter = (code: string, content: ProblemContent): boolean => sameCode(code, content.starter) || sameCode(code, jsOf(content.starter)) || sameCode(code, pythonStarter(content));
 
 export interface GatherParams { problemId: number; mode: MentorMode; hintLevel?: number; strict: boolean; code: string; language: string; trace?: string; approach?: string }
 
@@ -147,7 +149,7 @@ export function gatherProblemContext(db: DatabaseSync, p: GatherParams): Context
       findings: finds.map((f) => `${f.symptom} [${f.confidence}]`), message: clip(s.message ?? '', 300),
     };
   }
-  const starterUnchanged = !!content && isStarter(p.code, content.starter);
+  const starterUnchanged = !!content && isStarter(p.code, content);
   return {
     mode: p.mode, hintLevel: p.hintLevel, strict: p.strict, problem, learner,
     workspace: { language: p.language, code: p.code, starterUnchanged, run, trace: p.trace },
@@ -159,5 +161,5 @@ export function gatherProblemContext(db: DatabaseSync, p: GatherParams): Context
 /** Facts the hint state machine needs: did the learner really try something? */
 export function hintFacts(db: DatabaseSync, problemId: number, code: string): { attempts: number; codeChanged: boolean } {
   const row = pg.getProblemRow(db, problemId); const content = getContent(problemId);
-  return { attempts: (row?.runs ?? 0) + (row?.submits ?? 0), codeChanged: !!content && code.trim().length > 0 && !isStarter(code, content.starter) };
+  return { attempts: (row?.runs ?? 0) + (row?.submits ?? 0), codeChanged: !!content && code.trim().length > 0 && !isStarter(code, content) };
 }

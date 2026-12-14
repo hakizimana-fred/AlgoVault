@@ -1,8 +1,10 @@
 // One mentor turn: gate -> persist the question -> build context -> stream from the local model -> validate -> persist.
 // Everything that can refuse the learner happens in prepareTurn(), before any streaming starts, so refusals are plain JSON errors.
+import { createHash } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { decideHint, EXPLAIN_LEVELS, levelInfo, MENTOR_MODES, type ChatMessage, type Conversation, type ExplainLevel, type MentorMode, type MessageMeta, type Scope, type VisualPlan } from '../../shared/ai.ts';
 import type { Snap } from '../../shared/trace.ts';
+import { LANGUAGES } from '../../shared/types.ts';
 import { validatePlan } from '../../shared/visual-plan.ts';
 import { getContent } from '../core/catalog.ts';
 import * as pg from '../core/progress.ts';
@@ -28,7 +30,7 @@ export class AiHttpError extends HttpError {
 
 export interface TurnRequest {
   scope: Scope; problemId?: number; conversationId?: number; mode: MentorMode; message: string; hintLevel?: number; confirmSolution?: boolean;
-  code?: string; language?: string; approach?: string; explain?: ExplainLevel; topic?: string; includeTrace?: boolean; dpLab?: string; extraContext?: { name: string; body: string }[];
+  code?: string; language?: string; approach?: string; explain?: ExplainLevel; topic?: string; includeTrace?: boolean; dpLab?: string; noHistory?: boolean; extraContext?: { name: string; body: string }[];
 }
 export interface Deps { db: DatabaseSync; run: <T>(fn: () => Promise<T>) => Promise<T> }
 export type MentorEvent =
@@ -74,7 +76,7 @@ export async function prepareTurn(d: Deps, req: TurnRequest): Promise<Turn> {
   if (['hint', 'socratic', 'debug', 'review'].includes(req.mode) && scope !== 'problem') throw new AiHttpError(400, 'bad-request', `${req.mode} mode needs a problem.`);
   if (req.mode !== 'hint' && !message && req.mode !== 'review' && req.mode !== 'visual') throw new AiHttpError(400, 'bad-request', 'Write a question first.');
   const code = String(req.code ?? '').slice(0, 200_000);
-  const language = req.language === 'javascript' ? 'javascript' : 'typescript';
+  const language = LANGUAGES.find((l) => l === req.language) ?? 'typescript';
   const explain = EXPLAIN_LEVELS.includes(req.explain as ExplainLevel) ? req.explain : undefined;
   const strict = ai.strictMode && !(problemId !== null && getHintState(db, problemId).strictPaused);
 
@@ -107,7 +109,13 @@ export async function prepareTurn(d: Deps, req: TurnRequest): Promise<Turn> {
   const userText = message || (req.mode === 'hint' ? `Hint level ${hintLevel}: ${levelInfo(hintLevel!).name}.` : req.mode === 'review' ? 'Please review my code.' : 'Show me.');
   const lastMsg = prior[prior.length - 1];
   const userMessage = lastMsg && lastMsg.role === 'user' && lastMsg.content === userText && lastMsg.mode === req.mode ? lastMsg : conv.addMessage(db, c.id, 'user', req.mode, userText, { hintLevel, explain, topic: req.topic });
-  const history = (lastMsg === userMessage ? prior.slice(0, -1) : prior).filter((m) => m.content.trim()).map((m) => ({ role: m.role, content: m.content }));
+  // Earlier replies were written for the code as it was then. Say so, so a small model does not echo an analysis of a solution the learner has since changed.
+  const codeHash = createHash('sha1').update(code.trim()).digest('hex').slice(0, 12);
+  const prevReply = [...prior].reverse().find((m) => m.role === 'assistant' && m.meta.codeHash);
+  const codeChanged = !!prevReply && prevReply.meta.codeHash !== codeHash;
+  const OLD = '[Written for an OLDER version of the learner\'s code, which has since changed. Do not reuse this analysis.]\n';
+  const history = req.noHistory ? [] : (lastMsg === userMessage ? prior.slice(0, -1) : prior).filter((m) => m.content.trim())
+    .map((m) => ({ role: m.role, content: m.role === 'assistant' && m.meta.codeHash && m.meta.codeHash !== codeHash ? OLD + m.content : m.content }));
   c = conv.getConversation(db, c.id)!;
 
   // ---- context
@@ -121,19 +129,21 @@ export async function prepareTurn(d: Deps, req: TurnRequest): Promise<Turn> {
     let trace: string | undefined;
     input = gatherProblemContext(db, { problemId, mode: req.mode, hintLevel, strict, code, language, approach: getHintState(db, problemId).approach || undefined });
     const fail = input.workspace?.run?.failures[0]; const content = getContent(problemId);
-    if (req.includeTrace && fail && content && input.workspace?.run?.sameCode) {
+    if (req.includeTrace && language !== 'python' && fail && content && input.workspace?.run?.sameCode) {
       const t = content.tests[fail.index];
       if (t) { const r = await d.run(() => traceTest({ code, spec: content.spec, test: t, limits: settings.limits })); if (r.ok && r.events.length) trace = summarizeTrace(r.events as never); }
       input.workspace!.trace = trace;
     }
-    if (['complexity', 'review', 'dp', 'ask', 'debug'].includes(req.mode) && code.trim()) analysis = analyzeComplexity(code);
+    // the structural analysis reads TypeScript syntax, so it is skipped for Python rather than guessing from the wrong grammar
+    if (['complexity', 'review', 'dp', 'ask', 'debug'].includes(req.mode) && code.trim() && language !== 'python') analysis = analyzeComplexity(code);
   } else {
     const topic = String(req.topic ?? '').slice(0, 80);
     const wanted = new Set(CONCEPT_SKILLS.filter(([re]) => re.test(topic + ' ' + message)).flatMap(([, s]) => s));
     const skills = buildLearningSummary(db).skills.filter((s) => wanted.has(s.skill)).map((s) => `${s.skill}: ${s.state}, ${s.confidence} confidence, ${s.evidenceCount} evidence`);
     input = { mode: req.mode, strict, learner: skills.length ? { skills, attempts: 'not tied to a problem', mistakes: [], hints: 'n/a', misconceptions: [], ownNotes: '' } : undefined, learning: { objective: topic ? `Understand: ${topic}` : 'Understand the concept asked about', curriculum: [] }, extra: [...(topic ? [{ name: 'topic', body: topic }] : []), ...(req.extraContext ?? [])] };
-    if (code.trim()) { input.workspace = { language, code, starterUnchanged: false, run: null }; analysis = analyzeComplexity(code); }
+    if (code.trim()) { input.workspace = { language, code, starterUnchanged: false, run: null }; if (language !== 'python') analysis = analyzeComplexity(code); }
   }
+  if (codeChanged && !req.noHistory) (input.extra ??= []).push({ name: 'code-changed', body: 'The learner changed their code since your previous reply. Analyse the code in the code section as it is NOW. Do not repeat your earlier reply; mention what changed if it matters.' });
   if (req.dpLab) {
     const lab = DP_PROBLEMS.map((f) => f()).find((x) => x.id === req.dpLab);
     if (lab) (input.extra ??= []).push({ name: 'dp-lab-reference', body: `Practice problem: ${lab.title}. ${lab.statement} (${lab.instance})\nReference derivation (for YOU to check the learner against; do not reveal a field until the learner has attempted it):\n- state: ${lab.identify.state}\n- transition: ${lab.identify.transition}\n- base: ${lab.identify.base}\n- order: ${lab.identify.order}\n- answer: ${lab.identify.answer}` });
@@ -149,7 +159,7 @@ export async function prepareTurn(d: Deps, req: TurnRequest): Promise<Turn> {
   async function* stream(signal: AbortSignal): AsyncGenerator<MentorEvent> {
     yield { t: 'start', conversation: convo, userMessage, context: contextMeta };
     let text = '';
-    const meta: MessageMeta = { model: ai.model, hintLevel, context: contextMeta, explain, topic: req.topic };
+    const meta: MessageMeta = { model: ai.model, codeHash, hintLevel, context: contextMeta, explain, topic: req.topic };
     const save = (content: string, extra: Partial<MessageMeta> = {}) => conv.addMessage(db, convo.id, 'assistant', req.mode, content, { ...meta, ...extra });
     try {
       for await (const chunk of provider.chat(ai.endpoint, { model: ai.model, messages: turns, temperature: ai.temperature, maxTokens: ai.maxTokens, contextWindow: ctxLen, format: req.mode === 'visual' ? VISUAL_SCHEMA : undefined, signal })) {

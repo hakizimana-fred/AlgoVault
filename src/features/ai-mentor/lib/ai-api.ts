@@ -3,7 +3,7 @@ import { ApiError, call } from '../../../lib/api.ts';
 
 export interface TurnBody {
   scope: Scope; problemId?: number; conversationId?: number; mode: MentorMode; message: string; hintLevel?: number; confirmSolution?: boolean;
-  code?: string; language?: string; approach?: string; explain?: ExplainLevel; topic?: string; includeTrace?: boolean; dpLab?: string;
+  code?: string; language?: string; approach?: string; explain?: ExplainLevel; topic?: string; includeTrace?: boolean; dpLab?: string; noHistory?: boolean;
 }
 export type StreamEvent =
   | { t: 'start'; conversation: Conversation; userMessage: ChatMessage; context: NonNullable<MessageMeta['context']> }

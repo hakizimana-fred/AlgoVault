@@ -6,13 +6,13 @@ import type { AiSettings } from '../../shared/ai.ts';
 export interface ProblemSummary {
   id: number; title: string; slug: string; url: string; difficulty: 'Easy' | 'Medium' | 'Hard'; topic: string; patterns: string[]; metadata: string; premium: boolean;
   status: 'unseen' | 'attempted' | 'solved_independent' | 'solved_hints'; bookmarked: boolean; runs: number; submits: number; acceptedSubmits: number;
-  lastActivityAt: string | null; firstSolvedAt: string | null; secondsSpent: number; reviewDue: string | null; reviewStep: number | null; hasTests: boolean;
+  lastActivityAt: string | null; firstSolvedAt: string | null; secondsSpent: number; reviewDue: string | null; reviewStep: number | null; hasTests: boolean; solvedIn: Language[];
 }
 export interface TestView { index: number; name?: string; input: unknown; expected: unknown }
 export interface ProblemDetail {
   problem: ProblemSummary;
   statement: { body: string; source: string; updated_at: string } | null;
-  content: { summary: string; hints: string[]; constraints?: string[]; starter: string; starterJs: string; tests: TestView[]; spec: { kind: 'function' | 'design'; fn: string; params: { name: string; type: string }[]; returns: { type: string } } } | null;
+  content: { summary: string; hints: string[]; constraints?: string[]; starter: string; starterJs: string; starterPy: string; tests: TestView[]; spec: { kind: 'function' | 'design'; fn: string; params: { name: string; type: string }[]; returns: { type: string } } } | null;
   drafts: { language: Language; mode: string; code: string; updatedAt: string }[];
   notes: Notes; review: ReviewRow | null;
 }
@@ -34,8 +34,9 @@ export interface Dashboard {
   topics: { topic: string; total: number; attempted: number; solved: number; independent: number }[];
   weakTopics: { topic: string; submits: number; acceptedRate: number; hintSolves: number; solved: number }[];
   next: { problemId: number; title: string; reason: string } | null; totalSeconds: number;
+  languages?: { counts: Record<Language, number>; pythonTodo: number };
 }
-export interface Status { app: string; version: string; dataDir: string; dbPath: string; backupDir: string; isolation: string; isolated: boolean; node: string; notice: string | null; problemsWithTests: number; today: string }
+export interface Status { app: string; version: string; dataDir: string; dbPath: string; backupDir: string; isolation: string; isolated: boolean; node: string; notice: string | null; problemsWithTests: number; today: string; python?: { ok: boolean; reason?: string } }
 
 export interface CoachView {
   steps: CoachStepView[]; hasAuthoredGuide: boolean; level: number; maxLevel: number; answers: Record<string, string>; revealed: string[]; references: Record<string, string>;

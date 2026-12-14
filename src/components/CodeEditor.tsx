@@ -4,6 +4,8 @@ import { monaco } from '../lib/monaco.ts';
 import type { Diagnostic, Language } from '../../shared/types.ts';
 import type { Settings } from '../lib/api.ts';
 
+const EXT: Record<Language, string> = { typescript: 'ts', javascript: 'js', python: 'py' };
+
 export interface EditorHandlers { onChange: (v: string) => void; onRun: () => void; onSubmit: () => void; onSave: () => void }
 interface Props extends EditorHandlers {
   modelKey: string; language: Language; value: string; settings: Settings; markers: Diagnostic[];
@@ -33,7 +35,7 @@ export function CodeEditor({ modelKey, language, value, settings, markers, ...ha
   // switch model when problem/language changes
   useEffect(() => {
     const ed = editor.current!;
-    const uri = monaco.Uri.parse(`file:///${modelKey}.${language === 'typescript' ? 'ts' : 'js'}`);
+    const uri = monaco.Uri.parse(`file:///${modelKey}.${EXT[language]}`);
     let model = monaco.editor.getModel(uri);
     if (!model) model = monaco.editor.createModel(value, language, uri);
     applying.current = true;
@@ -52,8 +54,9 @@ export function CodeEditor({ modelKey, language, value, settings, markers, ...ha
 
   useEffect(() => {
     monaco.editor.setTheme(settings.theme === 'light' ? 'av-light' : 'av-dark');
-    editor.current?.updateOptions({ fontSize: settings.fontSize, tabSize: settings.tabSize, wordWrap: settings.wordWrap ? 'on' : 'off', minimap: { enabled: settings.minimap } });
-    editor.current?.getModel()?.updateOptions({ tabSize: settings.tabSize, insertSpaces: true });
+    const tabSize = language === 'python' ? 4 : settings.tabSize; // PEP 8
+    editor.current?.updateOptions({ fontSize: settings.fontSize, tabSize, wordWrap: settings.wordWrap ? 'on' : 'off', minimap: { enabled: settings.minimap } });
+    editor.current?.getModel()?.updateOptions({ tabSize, insertSpaces: true });
   }, [settings, modelKey, language]);
 
   useEffect(() => {

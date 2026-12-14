@@ -178,7 +178,10 @@ export interface RunResult {
   stdout?: string;
 }
 
-export type Language = 'typescript' | 'javascript';
+export const LANGUAGES = ['typescript', 'javascript', 'python'] as const;
+export type Language = (typeof LANGUAGES)[number];
+export const LANGUAGE_LABEL: Record<Language, string> = { typescript: 'TypeScript', javascript: 'JavaScript', python: 'Python' };
+export const LANGUAGE_SHORT: Record<Language, string> = { typescript: 'TS', javascript: 'JS', python: 'PY' };
 
 // ---------- Wrong Answer Detective ----------
 export type Confidence = 'certain' | 'likely' | 'possible';

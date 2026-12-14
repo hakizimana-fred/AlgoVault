@@ -11,7 +11,7 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 const problem = (o: Partial<ProblemSummary>): ProblemSummary => ({
   id: 1, title: 'Two Sum', slug: 'two-sum', url: 'https://leetcode.com/problems/two-sum/', difficulty: 'Easy', topic: 'Arrays and Hashing', patterns: ['hash map'], metadata: 'unverified', premium: false,
-  status: 'unseen', bookmarked: false, runs: 0, submits: 0, acceptedSubmits: 0, lastActivityAt: null, firstSolvedAt: null, secondsSpent: 0, reviewDue: null, reviewStep: null, hasTests: true, ...o,
+  status: 'unseen', bookmarked: false, runs: 0, submits: 0, acceptedSubmits: 0, lastActivityAt: null, firstSolvedAt: null, secondsSpent: 0, reviewDue: null, reviewStep: null, hasTests: true, solvedIn: [], ...o,
 });
 const mockFetch = (routes: Record<string, unknown>) => vi.stubGlobal('fetch', vi.fn(async (url: string) => {
   const hit = Object.keys(routes).find((k) => url.startsWith(k));

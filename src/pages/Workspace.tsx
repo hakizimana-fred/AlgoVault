@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { Language, RunResult } from '../../shared/types.ts';
+import { LANGUAGES, LANGUAGE_LABEL, LANGUAGE_SHORT, type Language, type RunResult } from '../../shared/types.ts';
 import { api, fmtDate, type ProblemDetail, type ReviewRow, type Settings, type SubmissionSummary } from '../lib/api.ts';
 import { go, problemLink } from '../lib/useRoute.ts';
 import { CodeEditor } from '../components/CodeEditor.tsx';
@@ -33,6 +33,9 @@ function useActiveTimer(problemId: number): void {
     return () => { evs.forEach((e) => window.removeEventListener(e, touch)); window.clearInterval(tick); if (acc > 0) void api.time(problemId, acc).catch(() => {}); };
   }, [problemId]);
 }
+
+type Content = NonNullable<ProblemDetail['content']>;
+const starterFor = (c: Content, l: Language): string => (l === 'typescript' ? c.starter : l === 'python' ? c.starterPy : c.starterJs);
 
 type RightTab = 'results' | 'visualize' | 'tests' | 'history' | 'notes' | 'journal' | 'mentor';
 type LeftTab = 'problem' | 'coach' | 'hints';
@@ -91,7 +94,7 @@ export function Workspace({ id, mode, settings }: { id: number; mode: 'practice'
       const pref = mine.find((dr) => dr.language === settings.defaultLanguage) ?? mine[0];
       const lang = pref?.language ?? settings.defaultLanguage;
       setLanguage(lang);
-      setCode(pref ? pref.code : x.content ? (lang === 'typescript' ? x.content.starter : x.content.starterJs) : '// No local test suite for this problem yet.\n');
+      setCode(pref ? pref.code : x.content ? starterFor(x.content, lang) : '// No local test suite for this problem yet.\n');
       setLoadedKey(`${id}-${mode}-${lang}`);
       if (pref) setSave({ state: 'saved', at: pref.updatedAt });
     }).catch((e: Error) => { if (!dead) setError(e.message); });
@@ -118,7 +121,7 @@ export function Workspace({ id, mode, settings }: { id: number; mode: 'practice'
     setD(fresh);
     const draft = fresh.drafts.find((dr) => dr.language === lang && dr.mode === mode) ?? stored;
     setLanguage(lang); latest.current.language = lang;
-    const next = draft ? draft.code : lang === 'typescript' ? d.content.starter : d.content.starterJs;
+    const next = draft ? draft.code : starterFor(d.content, lang);
     setCode(next); latest.current.code = next; setLoadedKey(`${id}-${mode}-${lang}`);
   };
 
@@ -186,6 +189,8 @@ export function Workspace({ id, mode, settings }: { id: number; mode: 'practice'
       <a href="#/problems" className="text-muted hover:text-fg" aria-label="Back to library">←</a>
       <strong className="truncate">{p.id}. {p.title}</strong>
       <span className={`diff-${p.difficulty}`}>{p.difficulty}</span>
+      {p.solvedIn.map((l) => <span key={l} className="chip border-ok text-ok" title={`Accepted in ${LANGUAGE_LABEL[l]}`}>✓ {LANGUAGE_SHORT[l]}</span>)}
+      {p.solvedIn.length > 0 && !p.solvedIn.includes('python') && language !== 'python' && hasTests && <button className="btn" onClick={() => void switchLanguage('python')} title="You have solved this in another language. Write the same solution in Python.">Try it in Python</button>}
       {mode === 'review' && <span className="chip border-accent text-accent">review mode · saved solution hidden</span>}
       <span className="flex-1" />
       <button className="btn" onClick={async () => { await api.bookmark(id, !p.bookmarked); setD({ ...d, problem: { ...p, bookmarked: !p.bookmarked } }); }} aria-pressed={p.bookmarked}>{p.bookmarked ? '★ Bookmarked' : '☆ Bookmark'}</button>
@@ -198,7 +203,7 @@ export function Workspace({ id, mode, settings }: { id: number; mode: 'practice'
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-2 py-1">
         <label className="flex items-center gap-1 text-muted">Language
           <select className="input" value={language} onChange={(e) => void switchLanguage(e.target.value as Language)} disabled={!hasTests}>
-            <option value="typescript">TypeScript</option><option value="javascript">JavaScript</option>
+            {LANGUAGES.map((l) => <option key={l} value={l}>{LANGUAGE_LABEL[l]}</option>)}
           </select></label>
         <span className="text-[11px] text-muted" role="status">{save.state === 'saved' ? `Saved${save.at ? ' ' + new Date(save.at).toLocaleTimeString() : ''}` : save.state === 'dirty' ? 'Unsaved changes…' : 'Save failed — retrying on next edit'}</span>
         <span className="flex-1" />
@@ -256,7 +261,7 @@ export function Workspace({ id, mode, settings }: { id: number; mode: 'practice'
             {review && mode === 'practice' && <p className="border-t border-line p-3 text-[11px] text-muted">Next review due {review.dueDate} (step {review.step + 1}).</p>}
           </>
         )}
-        {rightTab === 'visualize' && (d.content ? <TracePanel problemId={id} code={code} tests={d.content.tests} request={traceReq} /> : <p className="p-3 text-muted">This problem has no local tests to trace.</p>)}
+        {rightTab === 'visualize' && (language === 'python' ? <p className="p-3 text-muted">Step-by-step visualization is available for TypeScript and JavaScript. Switch the language to trace this problem; the algorithm is the same.</p> : d.content ? <TracePanel problemId={id} code={code} tests={d.content.tests} request={traceReq} /> : <p className="p-3 text-muted">This problem has no local tests to trace.</p>)}
         {rightTab === 'tests' && <TestsPanel d={d} disabled={!!running || !hasTests} onRunOne={(i) => void execute('run', { indices: [i] })} onRunCustom={(input) => void execute('run', { custom: [{ input }] })} />}
         {rightTab === 'history' && <HistoryPanel items={history} onLoad={(sid) => void loadSubmission(sid)} reload={history.length} />}
         {rightTab === 'journal' && <JournalPanel problemId={id} refresh={journalKey} solved={solved} />}

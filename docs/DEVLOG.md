@@ -131,6 +131,13 @@ Limits: Linux x64 only; installing the `.deb` and the Chromium-sandbox alternati
 - 50 AI tests + 8 UI tests (full suite 496 pass). Checked in a real browser against a protocol-faithful fake Ollama; that found and fixed a collapsed conversation pane.
 Limits: see docs/AI_MENTOR.md (no real model run, heuristic complexity, Ollama only).
 
+## Milestone 12 (2026-12-14): Python
+- Every problem can be solved in Python as well as TypeScript/JavaScript. `server/exec/harness.py` mirrors `harness.cjs` (adapters, comparators, custom checkers, design/codec kinds, per-test timeout via an interval timer, captured stdout, memory limit via `prlimit --as`) and runs only inside bubblewrap (`/usr/bin/python3 -I -S -B`); without bwrap Python is refused rather than run unisolated.
+- Python starters are derived from each problem's TS starter + spec (`server/exec/python-starter.ts`), so `content.json` is unchanged. `class Solution` is accepted too.
+- Progress is tracked per language (`solvedIn`): Library column + "solved but not in Python yet" filter, Workspace chips and a "Try it in Python" button, Dashboard "In Python" stat.
+- Not available for Python: Visualize (AST tracer), static complexity check, static Wrong-Answer-Detective rules (run-based findings still work). Trials, Challenges and the AI challenge solver still offer TS/JS only.
+- Tests: 30 Python reference solutions over every adapter/comparator kind, all 200 Python starters load, and an oracle check on 100+ adapter-free problems (tests/python*.test.ts).
+
 ## Next steps
 1. **Tauri 2 shell**: `sudo apt install libwebkit2gtk-4.1-dev build-essential libssl-dev librsvg2-dev`, install Rust via rustup, `pnpm add -D @tauri-apps/cli`, add `src-tauri` that launches the bundled Node service as a sidecar and loads `http://127.0.0.1:4873` (CSP already allows only self). Needs ~3 GB of free disk; this machine has little.
 2. Verify the catalog against an authorized index; flip entries to `verified`.

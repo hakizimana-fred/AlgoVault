@@ -1,4 +1,5 @@
 // HTTP surface of the AI Mentor (all under /api/ai). The browser never talks to the model runtime: this service does, and only on loopback.
+import { LANGUAGES } from '../../shared/types.ts';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { DatabaseSync } from 'node:sqlite';
 import { decideHint, HINT_LEVELS, type Scope } from '../../shared/ai.ts';
@@ -130,11 +131,13 @@ export async function handleAi(c: AiCtx): Promise<boolean> {
 
     if (path === '/api/ai/complexity/analyze' && m === 'POST') {
       const b = await c.body(300_000); const code = String(b.code ?? ''); if (code.length > 100_000) throw new HttpError(413, 'Source code too large');
+      if (b.language === 'python') throw new HttpError(409, 'The structural complexity analysis reads TypeScript/JavaScript only. Work the Python code out by hand, or ask the mentor.');
       send(200, analyzeComplexity(code)); return true;
     }
     if (path === '/api/ai/complexity/claim' && m === 'POST') {
       const b = await c.body(300_000); const code = String(b.code ?? ''); const t = String(b.timeClaim ?? '').slice(0, 60), sp = String(b.spaceClaim ?? '').slice(0, 60);
       if (code.length > 100_000) throw new HttpError(413, 'Source code too large'); if (!t.trim() && !sp.trim()) throw new HttpError(400, 'State a time and/or space complexity first.');
+      if (b.language === 'python') throw new HttpError(409, 'The structural complexity check reads TypeScript/JavaScript only.');
       const st = analyzeComplexity(code);
       const judge = (claim: string, est: string) => (!claim.trim() ? 'unchecked' : normalizeBigO(claim) === normalizeBigO(est) ? 'consistent' : 'disagrees') as 'consistent' | 'disagrees' | 'unchecked';
       const time = judge(t, st.time), space = judge(sp, st.space);
@@ -146,7 +149,7 @@ export async function handleAi(c: AiCtx): Promise<boolean> {
     if (path === '/api/ai/verify-alternative' && m === 'POST') {
       const b = await c.body(300_000); const id = asInt(b.problemId); const content = getContent(id); if (!content) throw new HttpError(409, 'No local tests for this problem.');
       const code = String(b.code ?? ''); if (code.length > 100_000) throw new HttpError(413, 'Source code too large');
-      const lang = b.language === 'javascript' ? 'javascript' : 'typescript';
+      const lang = LANGUAGES.find((l) => l === b.language) ?? 'typescript';
       const r = await c.run(() => runTests({ language: lang, code, spec: content.spec, tests: content.tests, limits: getSettings(db).limits, typeCheck: false }));
       send(200, { status: r.status, passed: r.passed, total: r.total, message: r.message ?? null, note: 'Run once by the local test runner; nothing was saved or recorded.' }); return true;
     }
@@ -170,7 +173,7 @@ export async function handleAi(c: AiCtx): Promise<boolean> {
     }
     if ((g = /^\/api\/ai\/challenges\/(\d+)$/.exec(path)) && m === 'GET') { send(200, ch.challengeView(db, asInt(g[1]))); return true; }
     if ((g = /^\/api\/ai\/challenges\/(\d+)\/run$/.exec(path)) && m === 'POST') {
-      const b = await c.body(300_000); send(200, await ch.runChallenge(db, c.run, asInt(g[1]), String(b.code ?? ''), b.language === 'javascript' ? 'javascript' : 'typescript')); return true;
+      const b = await c.body(300_000); send(200, await ch.runChallenge(db, c.run, asInt(g[1]), String(b.code ?? ''), LANGUAGES.find((l) => l === b.language) ?? 'typescript')); return true;
     }
     if ((g = /^\/api\/ai\/challenges\/(\d+)\/reveal$/.exec(path)) && m === 'POST') { send(200, ch.revealNext(db, asInt(g[1]))); return true; }
     throw new HttpError(404, 'Not found');

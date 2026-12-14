@@ -2,7 +2,7 @@
 // validated it: structure, types, stated constraints vs the test data, ambiguity red flags, and - most importantly - the model's
 // efficient reference AND an independent brute force are both run in the sandbox and must reproduce every expected output.
 import type { DatabaseSync } from 'node:sqlite';
-import type { ProblemSpec, RunResult, TestCase } from '../../shared/types.ts';
+import type { Language, ProblemSpec, RunResult, TestCase } from '../../shared/types.ts';
 import { HttpError } from '../core/progress.ts';
 import { getSettings } from '../core/settings.ts';
 import { runTests } from '../exec/run.ts';
@@ -146,7 +146,7 @@ export function revealNext(db: DatabaseSync, id: number): ReturnType<typeof chal
   db.prepare('UPDATE ai_challenges SET reveal = ? WHERE id = ?').run(next, id);
   return challengeView(db, id);
 }
-export async function runChallenge(db: DatabaseSync, run: <X>(f: () => Promise<X>) => Promise<X>, id: number, code: string, language: 'typescript' | 'javascript'): Promise<RunResult> {
+export async function runChallenge(db: DatabaseSync, run: <X>(f: () => Promise<X>) => Promise<X>, id: number, code: string, language: Language): Promise<RunResult> {
   const { def, row } = loadChallenge(db, id);
   if (code.length > 100_000) throw new HttpError(413, 'Source code too large');
   db.prepare('UPDATE ai_challenges SET draft = ? WHERE id = ?').run(code, id);
